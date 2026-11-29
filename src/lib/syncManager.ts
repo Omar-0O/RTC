@@ -149,7 +149,6 @@ export async function flushQueue(): Promise<{ synced: number; failed: number }> 
   }
 
   isSyncing = true;
-  emit('syncing');
 
   let items: QueueItem[] = [];
   let synced = 0;
@@ -157,6 +156,12 @@ export async function flushQueue(): Promise<{ synced: number; failed: number }> 
 
   try {
     items = await getPendingItems();
+
+    if (items.length === 0) {
+      return { synced: 0, failed: 0 };
+    }
+
+    emit('syncing');
 
     for (const item of items) {
       // Skip items that have exceeded max retries
