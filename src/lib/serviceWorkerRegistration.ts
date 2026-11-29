@@ -1,4 +1,4 @@
-import { supabase } from '@/integrations/supabase/client';
+import { isAuthRateLimitCircuitOpen, supabase } from '@/integrations/supabase/client';
 
 /**
  * Service Worker registration — silent auto-update.
@@ -55,6 +55,11 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
         sessionStorage.setItem('sw_reload_count', '1');
       } catch (e) {
         console.error('[SW] Storage access error:', e);
+      }
+
+      if ((typeof navigator !== 'undefined' && !navigator.onLine) || isAuthRateLimitCircuitOpen()) {
+        window.location.reload();
+        return;
       }
 
       void Promise.race([

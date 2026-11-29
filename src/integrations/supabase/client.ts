@@ -40,17 +40,95 @@ const extractErrorName = (error: unknown): string => {
   return '';
 };
 
+const extractErrorCode = (error: unknown): string => {
+  if (typeof error === 'object' && error !== null) {
+    const record = error as { code?: unknown; error_code?: unknown };
+    if (typeof record.code === 'string') return record.code;
+    if (typeof record.error_code === 'string') return record.error_code;
+  }
+  return '';
+};
+
+// ── Shared 429 Auth Rate-Limit Circuit Breaker ───────────────────────────────
+// Shared between `createOfflineAwareFetch` and `AuthContext` so a 429 on
+// `/auth/v1/token?grant_type=refresh_token` immediately pauses all further
+// refresh attempts across the app without wiping the stored session.
+export const AUTH_RATE_LIMIT_CIRCUIT_MS = 60_000;
+const MIN_RETRY_AFTER_MS = 10_000;
+const MAX_RETRY_AFTER_MS = 120_000;
+
+let authCircuitOpenUntil = 0;
+const authCircuitListeners = new Set<(openUntil: number) => void>();
+
+export const isAuthRateLimitCircuitOpen = (): boolean => Date.now() < authCircuitOpenUntil;
+
+export const getAuthRateLimitCircuitRemainingMs = (): number =>
+  Math.max(0, authCircuitOpenUntil - Date.now());
+
+export const openAuthRateLimitCircuit = (durationMs: number = AUTH_RATE_LIMIT_CIRCUIT_MS): void => {
+  const safeDuration =
+    typeof durationMs === 'number' && Number.isFinite(durationMs) && durationMs > 0
+      ? durationMs
+      : AUTH_RATE_LIMIT_CIRCUIT_MS;
+  const nextUntil = Date.now() + safeDuration;
+  if (nextUntil > authCircuitOpenUntil) {
+    authCircuitOpenUntil = nextUntil;
+  }
+  authCircuitListeners.forEach((listener) => {
+    try {
+      listener(authCircuitOpenUntil);
+    } catch {
+      // Listener errors must never disrupt auth state handling
+    }
+  });
+};
+
+export const resetAuthRateLimitCircuit = (): void => {
+  authCircuitOpenUntil = 0;
+};
+
+export const subscribeAuthRateLimitCircuit = (
+  listener: (openUntil: number) => void
+): (() => void) => {
+  authCircuitListeners.add(listener);
+  return () => {
+    authCircuitListeners.delete(listener);
+  };
+};
+
+/**
+ * Identifies HTTP 429 / rate-limit responses specifically (as distinct from
+ * ordinary offline or network errors). Only rate-limit errors should open
+ * the 60-second auth refresh circuit breaker.
+ */
+export const isRateLimitAuthError = (error: unknown): boolean => {
+  if (!error) return false;
+  const status = extractErrorStatus(error);
+  const code = extractErrorCode(error);
+  const message = extractErrorMessage(error);
+
+  if (status === 429 || code === 'over_request_rate_limit') {
+    return true;
+  }
+
+  return /too many requests|rate limit|over_request_rate_limit|\b429\b/i.test(message);
+};
+
 /**
  * Identifies transient network failures, offline states, or HTTP 429/5xx rate-limit
  * responses. These must NEVER purge a user's stored refresh_token from localStorage.
  */
 export const isRateLimitOrTransientAuthError = (error: unknown): boolean => {
   if (!error) return false;
+  if (isRateLimitAuthError(error)) {
+    return true;
+  }
+
   const status = extractErrorStatus(error);
   const name = extractErrorName(error);
   const message = extractErrorMessage(error);
 
-  if (status === 429 || (typeof status === 'number' && status >= 500 && status < 600)) {
+  if (typeof status === 'number' && status >= 500 && status < 600) {
     return true;
   }
 
@@ -58,7 +136,7 @@ export const isRateLimitOrTransientAuthError = (error: unknown): boolean => {
     return true;
   }
 
-  return /too many requests|rate limit|429|failed to fetch|networkerror|network request failed|load failed|fetch failed|timeout|timed out|aborted|offline/i.test(
+  return /failed to fetch|networkerror|network request failed|load failed|fetch failed|timeout|timed out|aborted|offline/i.test(
     message
   );
 };
@@ -70,6 +148,15 @@ export const isRateLimitOrTransientAuthError = (error: unknown): boolean => {
 export const isRevokedTokenError = (error: unknown): boolean => {
   if (!error || isRateLimitOrTransientAuthError(error)) {
     return false;
+  }
+
+  const code = extractErrorCode(error);
+  if (
+    code === 'refresh_token_not_found' ||
+    code === 'refresh_token_already_used' ||
+    code === 'session_expired'
+  ) {
+    return true;
   }
 
   const message = extractErrorMessage(error);
@@ -116,32 +203,75 @@ const resolveDefaultStorage = (): StorageLike | null => {
   return null;
 };
 
+const resolveSafeSessionStorage = (): StorageLike | undefined => {
+  try {
+    if (typeof globalThis !== 'undefined' && globalThis.sessionStorage && typeof globalThis.sessionStorage.getItem === 'function') {
+      return globalThis.sessionStorage;
+    }
+  } catch {
+    // sessionStorage access denied or unavailable
+  }
+  return undefined;
+};
+
+const resolveExpiresInSeconds = (parsed: PersistedSessionEnvelope): number => {
+  const candidate = parsed.expires_in ?? parsed.session?.expires_in;
+  if (typeof candidate === 'number' && Number.isFinite(candidate) && candidate > 0) {
+    return candidate;
+  }
+  return 3600;
+};
+
 // ── Clock-Skew-Proof Storage Adapter ─────────────────────────────────────────
 // Anchors `expires_at` to `local_now + expires_in` ONLY when a NEW `access_token`
 // is first persisted (or when `expires_at` is missing). When the same `access_token`
 // is re-saved (e.g., user metadata updates or hydration write-backs), its existing
 // `expires_at` is preserved so an aging token is never falsely extended by 3600s.
+// Includes a per-adapter in-memory fallback that is ONLY engaged when the backing
+// storage throws (e.g., QuotaExceededError or Safari/PWA storage denial), preserving
+// full cross-tab localStorage synchronization whenever persistent writes succeed.
 export const createClockSkewCorrectedStorage = (backingStorage?: StorageLike): StorageLike => {
   const getBacking = (): StorageLike | null => backingStorage ?? resolveDefaultStorage();
+  const memoryFallback = new Map<string, string>();
+
+  const persistRaw = (storage: StorageLike | null, key: string, payload: string): void => {
+    if (storage) {
+      try {
+        storage.setItem(key, payload);
+        // Persistent write succeeded; clear any stale in-memory fallback so cross-tab
+        // updates written to backing storage remain authoritative on subsequent reads.
+        memoryFallback.delete(key);
+        return;
+      } catch {
+        // Fall through to in-memory fallback so the freshly rotated token is not lost.
+      }
+    }
+    memoryFallback.set(key, payload);
+  };
+
+  const readRaw = (storage: StorageLike | null, key: string): string | null => {
+    if (memoryFallback.has(key)) {
+      return memoryFallback.get(key) ?? null;
+    }
+    if (!storage) return null;
+    try {
+      return storage.getItem(key);
+    } catch {
+      return null;
+    }
+  };
 
   return {
     getItem: (key: string): string | null => {
       const storage = getBacking();
-      if (!storage) return null;
-
-      let raw: string | null;
-      try {
-        raw = storage.getItem(key);
-      } catch {
-        return null;
-      }
+      const raw = readRaw(storage, key);
       if (!raw) return null;
 
       try {
         const parsed = JSON.parse(raw) as PersistedSessionEnvelope;
         if (parsed && typeof parsed === 'object') {
           const refreshToken = parsed.refresh_token ?? parsed.session?.refresh_token;
-          const expiresIn = parsed.expires_in ?? parsed.session?.expires_in ?? 3600;
+          const expiresIn = resolveExpiresInSeconds(parsed);
           const nowSec = Math.floor(Date.now() / 1000);
           const currentExpiresAt = parsed.expires_at ?? parsed.session?.expires_at;
 
@@ -156,7 +286,7 @@ export const createClockSkewCorrectedStorage = (backingStorage?: StorageLike): S
             }
 
             const updatedRaw = JSON.stringify(parsed);
-            storage.setItem(key, updatedRaw);
+            persistRaw(storage, key, updatedRaw);
             return updatedRaw;
           }
         }
@@ -167,7 +297,7 @@ export const createClockSkewCorrectedStorage = (backingStorage?: StorageLike): S
     },
     setItem: (key: string, value: string): void => {
       const storage = getBacking();
-      if (!storage) return;
+      let payloadToWrite = value;
 
       try {
         const parsed = JSON.parse(value) as PersistedSessionEnvelope;
@@ -177,7 +307,7 @@ export const createClockSkewCorrectedStorage = (backingStorage?: StorageLike): S
           let existingAccessToken: string | undefined;
           let existingExpiresAt: number | undefined;
 
-          const existingRaw = storage.getItem(key);
+          const existingRaw = readRaw(storage, key);
           if (existingRaw) {
             try {
               const existingParsed = JSON.parse(existingRaw) as PersistedSessionEnvelope;
@@ -196,7 +326,7 @@ export const createClockSkewCorrectedStorage = (backingStorage?: StorageLike): S
             typeof existingExpiresAt === 'number' &&
             existingExpiresAt > 0;
 
-          const expiresIn = parsed.expires_in ?? parsed.session?.expires_in ?? 3600;
+          const expiresIn = resolveExpiresInSeconds(parsed);
           const nowSec = Math.floor(Date.now() / 1000);
           const targetExpiresAt = isSameAccessToken ? existingExpiresAt! : nowSec + expiresIn;
 
@@ -207,19 +337,16 @@ export const createClockSkewCorrectedStorage = (backingStorage?: StorageLike): S
             parsed.session.expires_at = targetExpiresAt;
           }
 
-          storage.setItem(key, JSON.stringify(parsed));
-          return;
+          payloadToWrite = JSON.stringify(parsed);
         }
       } catch {
-        // Fallback below
+        // Non-JSON values (e.g., PKCE code verifiers) are persisted verbatim.
       }
-      try {
-        storage.setItem(key, value);
-      } catch {
-        // Best-effort when storage quota or access is unavailable
-      }
+
+      persistRaw(storage, key, payloadToWrite);
     },
     removeItem: (key: string): void => {
+      memoryFallback.delete(key);
       try {
         getBacking()?.removeItem(key);
       } catch {
@@ -232,6 +359,7 @@ export const createClockSkewCorrectedStorage = (backingStorage?: StorageLike): S
 export const clockSkewCorrectedStorage = createClockSkewCorrectedStorage();
 
 const migrateLegacyAuthStorage = () => {
+  let migrationSucceeded = true;
   try {
     const persistedSession = localStorage.getItem(AUTH_STORAGE_KEY);
     const legacySession = sessionStorage.getItem(AUTH_STORAGE_KEY) ?? getLegacyCookie(AUTH_STORAGE_KEY);
@@ -240,8 +368,11 @@ const migrateLegacyAuthStorage = () => {
       localStorage.setItem(AUTH_STORAGE_KEY, legacySession);
     }
   } catch {
-    // Supabase uses in-memory storage when browser storage is unavailable.
-  } finally {
+    migrationSucceeded = false;
+    // Preserve legacy copy if writing to localStorage failed.
+  }
+
+  if (migrationSucceeded) {
     clearLegacyAuthStorage();
   }
 };
@@ -256,7 +387,7 @@ migrateLegacyAuthStorage();
  * transient offline / network hiccups while waiting for background token refresh.
  */
 export const getStoredSessionSnapshot = (
-  storage: StorageLike = localStorage,
+  storage: StorageLike = clockSkewCorrectedStorage,
   storageKey: string = AUTH_STORAGE_KEY
 ): Session | null => {
   try {
@@ -307,7 +438,7 @@ export const purgeSessionAndMarkReauth = (options: PurgeSessionOptions = {}): bo
   const {
     failedRefreshToken,
     force = false,
-    storage = localStorage,
+    storage = clockSkewCorrectedStorage,
     storageKey = AUTH_STORAGE_KEY,
   } = options;
 
@@ -347,7 +478,7 @@ export const purgeSessionAndMarkReauth = (options: PurgeSessionOptions = {}): bo
 
 export const purgeExpiredAuthToken = () => {
   try {
-    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+    const raw = clockSkewCorrectedStorage.getItem(AUTH_STORAGE_KEY);
     if (!raw) return false;
 
     const parsed = JSON.parse(raw) as PersistedSessionEnvelope;
@@ -356,7 +487,7 @@ export const purgeExpiredAuthToken = () => {
 
     // Only purge if refresh token is missing. A valid refresh_token can always renew an expired access_token.
     if (!refreshToken) {
-      localStorage.removeItem(AUTH_STORAGE_KEY);
+      clockSkewCorrectedStorage.removeItem(AUTH_STORAGE_KEY);
       console.info('[Auth] Purged auth token from storage due to missing refresh_token.');
       return true;
     }
@@ -368,10 +499,49 @@ export const purgeExpiredAuthToken = () => {
 
 purgeExpiredAuthToken();
 
+const extractRequestUrl = (input: RequestInfo | URL): string => {
+  if (typeof input === 'string') return input;
+  if (input instanceof URL) return input.toString();
+  if (typeof input === 'object' && input !== null && 'url' in input && typeof input.url === 'string') {
+    return input.url;
+  }
+  return '';
+};
+
+const isRefreshTokenRequest = (input: RequestInfo | URL): boolean => {
+  const url = extractRequestUrl(input);
+  return /\/auth\/v1\/token\b/i.test(url) && /[?&]grant_type=refresh_token(?:&|$)/i.test(url);
+};
+
+const parseRetryAfterMs = (response: Response): number => {
+  const retryAfterHeader = response.headers?.get?.('Retry-After');
+  if (retryAfterHeader) {
+    const seconds = Number(retryAfterHeader);
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.min(Math.max(seconds * 1000, MIN_RETRY_AFTER_MS), MAX_RETRY_AFTER_MS);
+    }
+  }
+  return AUTH_RATE_LIMIT_CIRCUIT_MS;
+};
+
+const createRetryableAuthResponse = (message: string): Response =>
+  new Response(JSON.stringify({ message }), {
+    status: 503,
+    statusText: 'Service Unavailable',
+    headers: { 'Content-Type': 'application/json' },
+  });
+
 /**
- * Short-circuits network calls when the browser explicitly reports offline
- * (`navigator.onLine === false`) so auth auto-refresh and background polls do
- * not spam `ERR_INTERNET_DISCONNECTED` in the console.
+ * Offline- and rate-limit-aware fetch wrapper:
+ * 1. Short-circuits immediately when `navigator.onLine === false` so background
+ *    polls and token refreshes do not spam `ERR_INTERNET_DISCONNECTED`.
+ * 2. Protects `/auth/v1/token?grant_type=refresh_token` against HTTP 429/408:
+ *    `@supabase/auth-js` treats 429 as a non-retryable `AuthApiError` and calls
+ *    `_removeSession()` (wiping `localStorage` and broadcasting `SIGNED_OUT`) when
+ *    an `access_token` is expired. Converting 429/408 on refresh grants into a
+ *    retryable 503 response and opening the shared circuit breaker preserves the
+ *    stored `refresh_token` and prevents retry storms.
+ * 3. Leaves `grant_type=password` and genuine 400 revoked-token responses untouched.
  */
 export const createOfflineAwareFetch = (
   baseFetch: typeof fetch = globalThis.fetch.bind(globalThis)
@@ -380,7 +550,28 @@ export const createOfflineAwareFetch = (
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       throw new TypeError('Failed to fetch');
     }
-    return baseFetch(input, init);
+
+    const isRefreshCall = isRefreshTokenRequest(input);
+    if (isRefreshCall && isAuthRateLimitCircuitOpen()) {
+      return createRetryableAuthResponse('Too Many Requests (429) - auth refresh cooldown active');
+    }
+
+    const response = await baseFetch(input, init);
+
+    if (isRefreshCall) {
+      if (response.status === 429) {
+        openAuthRateLimitCircuit(parseRetryAfterMs(response));
+        return createRetryableAuthResponse('Too Many Requests (429)');
+      }
+      if (response.status === 408) {
+        return createRetryableAuthResponse('Request Timeout (408)');
+      }
+      if (response.ok && isAuthRateLimitCircuitOpen()) {
+        resetAuthRateLimitCircuit();
+      }
+    }
+
+    return response;
   };
 };
 
@@ -401,7 +592,7 @@ export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABL
 
 export const kioskSupabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
-    storage: sessionStorage,
+    storage: resolveSafeSessionStorage(),
     storageKey: 'rtc-kiosk-auth-token',
     persistSession: false,
     autoRefreshToken: false,

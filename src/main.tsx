@@ -2,10 +2,30 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
-import { isRevokedTokenError, purgeSessionAndMarkReauth } from "@/integrations/supabase/client";
+import {
+  isAuthRateLimitCircuitOpen,
+  isRevokedTokenError,
+  purgeSessionAndMarkReauth,
+  supabase,
+} from "@/integrations/supabase/client";
 
 // ─── Self-Healing: Force-clear old SW & caches on major update ──────
 const CURRENT_VERSION_FLAG = 'rtc-v6-fresh';
+const AUTH_SETTLE_TIMEOUT_MS = 2500;
+
+/**
+ * Waits briefly for any in-flight Supabase token rotation to commit to storage
+ * before forcing a reload, so a one-time refresh_token is not aborted mid-flight.
+ */
+const waitForAuthSettle = (): Promise<unknown> => {
+  if ((typeof navigator !== 'undefined' && !navigator.onLine) || isAuthRateLimitCircuitOpen()) {
+    return Promise.resolve();
+  }
+  return Promise.race([
+    supabase.auth.getSession().catch(() => null),
+    new Promise((resolve) => setTimeout(resolve, AUTH_SETTLE_TIMEOUT_MS)),
+  ]);
+};
 
 // Reset chunk reload count after 5 seconds of healthy app lifecycle
 setTimeout(() => {
@@ -28,7 +48,7 @@ try {
       sessionStorage.setItem('version_reload_count', '1');
       console.warn('[Self-Healing] Version mismatch detected. Clearing old caches and performing hard reload...');
       
-      const cleanupTasks: Promise<unknown>[] = [];
+      const cleanupTasks: Promise<unknown>[] = [waitForAuthSettle()];
       
       // Clear all caches
       if ('caches' in window) {
@@ -50,7 +70,7 @@ try {
       
       Promise.race([
         Promise.allSettled(cleanupTasks),
-        new Promise(resolve => setTimeout(resolve, 2000)),
+        new Promise(resolve => setTimeout(resolve, AUTH_SETTLE_TIMEOUT_MS)),
       ]).then(() => {
         window.location.reload();
       });
@@ -102,7 +122,7 @@ const triggerChunkErrorReload = () => {
   if (!lastReload || now - parseInt(lastReload, 10) > 10000) {
     localStorage.setItem('last-chunk-error-reload', now.toString());
 
-    const cleanupTasks: Promise<unknown>[] = [];
+    const cleanupTasks: Promise<unknown>[] = [waitForAuthSettle()];
 
     if ('caches' in window) {
       cleanupTasks.push(
@@ -122,7 +142,7 @@ const triggerChunkErrorReload = () => {
 
     Promise.race([
       Promise.allSettled(cleanupTasks),
-      new Promise(resolve => setTimeout(resolve, 1500)),
+      new Promise(resolve => setTimeout(resolve, AUTH_SETTLE_TIMEOUT_MS)),
     ]).then(() => {
       const url = new URL(window.location.href);
       url.searchParams.set('_v', Date.now().toString());
@@ -181,6 +201,10 @@ window.addEventListener('unhandledrejection', (event) => {
 
   // Check for terminal auth refresh token failure to purge stale storage safely
   if (isRevokedTokenError(error)) {
+    if ((typeof navigator !== 'undefined' && !navigator.onLine) || isAuthRateLimitCircuitOpen()) {
+      event.preventDefault();
+      return;
+    }
     console.warn('[Auth] Terminal refresh token error in unhandled rejection. Checking stored session before purge.');
     purgeSessionAndMarkReauth();
     event.preventDefault();

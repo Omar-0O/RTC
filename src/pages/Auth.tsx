@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Languages, Eye, EyeOff, Sun, Moon, Laptop } from 'lucide-react';
-import { AUTH_RELOGIN_NOTICE_KEY, AUTH_STORAGE_KEY, purgeExpiredAuthToken, supabase } from '@/integrations/supabase/client';
+import {
+  AUTH_RELOGIN_NOTICE_KEY,
+  AUTH_STORAGE_KEY,
+  clockSkewCorrectedStorage,
+  purgeExpiredAuthToken,
+  resetAuthRateLimitCircuit,
+  supabase,
+} from '@/integrations/supabase/client';
 import { isDeactivatedUser, isKioskAccount } from '@/services/auth.service';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -70,11 +77,8 @@ export default function Auth() {
   const { t, isRTL, language, setLanguage } = useLanguage();
   const { setTheme } = useTheme();
 
-  // On mount: purge any expired token so the SDK doesn't attempt a
-  // refresh_token call before sign-in (which causes 429 rate-limit loops).
-  // We use purgeExpiredAuthToken (checks expires_at) instead of a blanket
-  // removeItem so that a still-valid session is preserved (e.g. accidental
-  // navigation to /auth while already logged in).
+  // On mount: purge only malformed tokens lacking a refresh_token so a valid
+  // session with a refresh_token is preserved (e.g. accidental navigation to /auth).
   useEffect(() => {
     purgeExpiredAuthToken();
   }, []);
@@ -147,12 +151,13 @@ export default function Auth() {
         return;
       }
 
-      // Wipe the stored session DIRECTLY from localStorage — no SDK events fired.
+      // Wipe the stored session DIRECTLY through the storage adapter — no SDK events fired.
       // signOut({ scope: 'local' }) triggers _notifyAllSubscribers(SIGNED_OUT)
       // which causes React re-renders that may kick off DB queries → _getAccessToken
       // → _callRefreshToken → 429. Direct removal is synchronous and silent.
       try {
-        localStorage.removeItem(AUTH_STORAGE_KEY);
+        clockSkewCorrectedStorage.removeItem(AUTH_STORAGE_KEY);
+        resetAuthRateLimitCircuit();
       } catch {
         // Best-effort
       }

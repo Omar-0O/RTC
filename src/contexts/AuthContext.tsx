@@ -1,10 +1,15 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { User, Session } from '@supabase/supabase-js';
 import {
+  getAuthRateLimitCircuitRemainingMs,
   getStoredSessionSnapshot,
+  isAuthRateLimitCircuitOpen,
+  isRateLimitAuthError,
   isRateLimitOrTransientAuthError,
   isRevokedTokenError,
+  openAuthRateLimitCircuit,
   purgeSessionAndMarkReauth,
+  subscribeAuthRateLimitCircuit,
   supabase,
 } from '@/integrations/supabase/client';
 import { useProfileHeartbeat } from '@/hooks/useProfileHeartbeat';
@@ -30,14 +35,26 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// ── 429 Circuit Breaker ──────────────────────────────────────────────────────
-// When Supabase returns 429 (Too Many Requests) on a refresh-token call, we
-// record the timestamp and pause further auth refresh attempts for
-// CIRCUIT_OPEN_MS milliseconds while preserving the stored session in localStorage.
-const CIRCUIT_OPEN_MS = 60_000; // 1 minute
-let circuitOpenUntil = 0;
-const isCircuitOpen = () => Date.now() < circuitOpenUntil;
-const openCircuit = () => { circuitOpenUntil = Date.now() + CIRCUIT_OPEN_MS; };
+const REFRESH_MARGIN_MS = 90_000;
+const CIRCUIT_RECOVERY_BUFFER_MS = 250;
+
+const isSessionAccessTokenValid = (candidate: Session | null | undefined): boolean =>
+  Boolean(candidate && typeof candidate.expires_at === 'number' && candidate.expires_at * 1000 > Date.now());
+
+const sessionNeedsRefreshSoon = (candidate: Session | null | undefined): boolean =>
+  Boolean(
+    candidate &&
+      typeof candidate.expires_at === 'number' &&
+      candidate.expires_at * 1000 <= Date.now() + REFRESH_MARGIN_MS
+  );
+
+const getErrorMessage = (error: unknown): string => {
+  if (error instanceof Error) return error.message;
+  if (typeof error === 'object' && error !== null && 'message' in error && typeof (error as { message?: unknown }).message === 'string') {
+    return (error as { message: string }).message;
+  }
+  return String(error);
+};
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
@@ -47,12 +64,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [features, setFeatures] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const profileRef = useRef<AuthProfile | null>(null);
+  const sessionRef = useRef<Session | null>(null);
+  const isSigningOutRef = useRef(false);
   // Tracks whether an async profile fetch (triggered inside applySession) is still in-flight.
-  // We use a ref instead of state to avoid triggering an extra re-render.
+  // We use refs instead of state to avoid triggering extra re-renders or duplicate DB queries.
   const pendingProfileFetch = useRef<Promise<void> | null>(null);
+  const fetchingProfileForUserIdRef = useRef<string | null>(null);
 
   const clearAuthState = useCallback(() => {
     profileRef.current = null;
+    sessionRef.current = null;
+    fetchingProfileForUserIdRef.current = null;
     setUser(null);
     setSession(null);
     setProfile(null);
@@ -96,30 +118,52 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
 
+    sessionRef.current = nextSession;
     setSession(nextSession);
     setUser(nextSession.user);
 
     const currentProfile = profileRef.current;
-    if (!currentProfile || currentProfile.id !== nextSession.user.id) {
+    const userId = nextSession.user.id;
+    if (
+      (!currentProfile || currentProfile.id !== userId) &&
+      fetchingProfileForUserIdRef.current !== userId
+    ) {
+      fetchingProfileForUserIdRef.current = userId;
       // Defer profile fetch by one tick so the SDK fully settles the new
       // session/token before we fire DB queries that call _getAccessToken
       // internally.
-      pendingProfileFetch.current = new Promise<void>((resolve) => {
+      const fetchPromise = new Promise<void>((resolve) => {
         setTimeout(() => {
-          void fetchProfile(nextSession.user.id).finally(resolve);
+          void fetchProfile(userId).finally(() => {
+            if (fetchingProfileForUserIdRef.current === userId) {
+              fetchingProfileForUserIdRef.current = null;
+            }
+            resolve();
+          });
         }, 0);
       });
+      pendingProfileFetch.current = fetchPromise;
     }
   }, [clearAuthState, fetchProfile]);
 
   useEffect(() => {
     let mounted = true;
+    let circuitRecoveryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const clearCircuitRecoveryTimer = () => {
+      if (circuitRecoveryTimer !== null) {
+        clearTimeout(circuitRecoveryTimer);
+        circuitRecoveryTimer = null;
+      }
+    };
 
     const finishLoadingAfterProfile = () => {
       const pending = pendingProfileFetch.current;
       if (pending) {
         void pending.finally(() => {
-          pendingProfileFetch.current = null;
+          if (pendingProfileFetch.current === pending) {
+            pendingProfileFetch.current = null;
+          }
           if (mounted) setIsLoading(false);
         });
       } else if (mounted) {
@@ -127,10 +171,85 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     };
 
+    const recoverSessionFromNetwork = async () => {
+      if (!mounted || isAuthRateLimitCircuitOpen()) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+      const storedBefore = getStoredSessionSnapshot();
+      try {
+        const { data: { session: refreshedSession }, error } = await supabase.auth.getSession();
+        if (!mounted) return;
+
+        if (error) {
+          if (isRateLimitAuthError(error)) {
+            openAuthRateLimitCircuit();
+            return;
+          }
+          if (isRateLimitOrTransientAuthError(error) || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+            return;
+          }
+          if (isRevokedTokenError(error)) {
+            const didPurge = purgeSessionAndMarkReauth({
+              failedRefreshToken: storedBefore?.refresh_token,
+            });
+            if (didPurge) {
+              clearAuthState();
+            } else {
+              const latestSession = getStoredSessionSnapshot();
+              if (latestSession) applySession(latestSession);
+            }
+          }
+          return;
+        }
+
+        if (refreshedSession) {
+          applySession(refreshedSession);
+        }
+      } catch {
+        // Ignore transient reconnect errors
+      }
+    };
+
+    const scheduleCircuitRecovery = () => {
+      clearCircuitRecoveryTimer();
+      const remainingMs = getAuthRateLimitCircuitRemainingMs();
+      if (remainingMs <= 0) return;
+
+      circuitRecoveryTimer = setTimeout(() => {
+        circuitRecoveryTimer = null;
+        if (!mounted) return;
+        if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+        if (isAuthRateLimitCircuitOpen()) {
+          scheduleCircuitRecovery();
+          return;
+        }
+        if (document.visibilityState === 'visible') {
+          void supabase.auth.startAutoRefresh();
+        }
+        void recoverSessionFromNetwork();
+      }, remainingMs + CIRCUIT_RECOVERY_BUFFER_MS);
+    };
+
+    const unsubscribeCircuit = subscribeAuthRateLimitCircuit(() => {
+      if (mounted) {
+        scheduleCircuitRecovery();
+      }
+    });
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!mounted) return;
 
       if (event === 'SIGNED_OUT') {
+        if (!isSigningOutRef.current) {
+          const storedNow = getStoredSessionSnapshot();
+          if (isSessionAccessTokenValid(storedNow)) {
+            // A stale cross-tab SIGNED_OUT arrived after another tab persisted a fresh
+            // valid session; keep the user signed in with the live stored session.
+            applySession(storedNow);
+            finishLoadingAfterProfile();
+            return;
+          }
+        }
         clearAuthState();
         setIsLoading(false);
       } else if (
@@ -139,10 +258,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         event === 'INITIAL_SESSION' ||
         event === 'USER_UPDATED'
       ) {
-        if (!nextSession && event === 'INITIAL_SESSION') {
-          // If INITIAL_SESSION arrives as null due to a transient offline/rate-limit error,
-          // let initializeAuth inspect storage before clearing state.
-          return;
+        if (!nextSession) {
+          if (event === 'INITIAL_SESSION') {
+            // If INITIAL_SESSION arrives as null due to a transient offline/rate-limit error,
+            // let initializeAuth inspect storage before clearing state.
+            return;
+          }
+          const storedNow = getStoredSessionSnapshot();
+          if (
+            storedNow &&
+            (isAuthRateLimitCircuitOpen() ||
+              (typeof navigator !== 'undefined' && !navigator.onLine) ||
+              isSessionAccessTokenValid(storedNow))
+          ) {
+            applySession(storedNow);
+            finishLoadingAfterProfile();
+            return;
+          }
         }
         applySession(nextSession);
         finishLoadingAfterProfile();
@@ -154,8 +286,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     async function initializeAuth() {
       const storedBefore = getStoredSessionSnapshot();
 
-      if (isCircuitOpen()) {
+      if (isAuthRateLimitCircuitOpen()) {
         console.warn('[Auth] Rate-limit cooldown active. Hydrating from stored session without network refresh.');
+        scheduleCircuitRecovery();
         if (mounted) {
           applySession(storedBefore);
           finishLoadingAfterProfile();
@@ -163,8 +296,54 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
+      // Fast-path offline launch: avoid waiting up to ~25s for SDK exponential-backoff
+      // retries when the browser already reports offline.
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        if (mounted) {
+          applySession(storedBefore);
+          finishLoadingAfterProfile();
+        }
+        return;
+      }
+
+      let unsubscribeBootCircuit: (() => void) | null = null;
       try {
-        const { data: { session: initialSession }, error } = await supabase.auth.getSession();
+        type SessionRaceOutcome =
+          | { kind: 'session'; session: Session | null; error: unknown }
+          | { kind: 'circuit-opened' };
+
+        const getSessionPromise: Promise<SessionRaceOutcome> = supabase.auth
+          .getSession()
+          .then(({ data: { session: initialSession }, error }) => ({
+            kind: 'session' as const,
+            session: initialSession,
+            error,
+          }));
+
+        let outcome: SessionRaceOutcome;
+        if (storedBefore) {
+          const circuitOpenedPromise = new Promise<SessionRaceOutcome>((resolve) => {
+            unsubscribeBootCircuit = subscribeAuthRateLimitCircuit(() => {
+              resolve({ kind: 'circuit-opened' });
+            });
+          });
+          outcome = await Promise.race([getSessionPromise, circuitOpenedPromise]);
+        } else {
+          outcome = await getSessionPromise;
+        }
+
+        if (outcome.kind === 'circuit-opened') {
+          console.warn('[Auth] Rate-limit triggered during session restore; hydrating immediately from stored session.');
+          scheduleCircuitRecovery();
+          const fallbackSession = getStoredSessionSnapshot() ?? storedBefore;
+          if (mounted) {
+            applySession(fallbackSession);
+            finishLoadingAfterProfile();
+          }
+          return;
+        }
+
+        const { session: initialSession, error } = outcome;
 
         if (error) {
           const storedAfter = getStoredSessionSnapshot();
@@ -173,7 +352,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           if (
             storedAfter &&
             ((storedBefore && storedAfter.refresh_token !== storedBefore.refresh_token) ||
-              (typeof storedAfter.expires_at === 'number' && storedAfter.expires_at * 1000 > Date.now()))
+              isSessionAccessTokenValid(storedAfter))
           ) {
             if (mounted) {
               applySession(storedAfter);
@@ -182,16 +361,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             return;
           }
 
-          // 2. Transient network error, offline state, or HTTP 429 rate-limit:
-          // NEVER destroy the stored refresh_token! Keep the user signed in with the
-          // cached session snapshot so auto-refresh can recover once back online.
+          // 2. HTTP 429 rate-limit, transient network error, or offline state:
+          // NEVER destroy the stored refresh_token! Only open the 60s circuit breaker
+          // for actual 429 rate-limit errors so ordinary offline/network blips recover
+          // immediately when connectivity returns.
           if (isRateLimitOrTransientAuthError(error) || (typeof navigator !== 'undefined' && !navigator.onLine)) {
-            if (isRateLimitOrTransientAuthError(error)) {
-              openCircuit();
+            if (isRateLimitAuthError(error)) {
+              openAuthRateLimitCircuit();
+              scheduleCircuitRecovery();
             }
             console.warn(
               '[Auth] Transient network or rate-limit error during session restore; preserving stored session:',
-              error.message
+              getErrorMessage(error)
             );
             const fallbackSession = storedAfter ?? storedBefore;
             if (mounted) {
@@ -203,7 +384,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
           // 3. Genuinely revoked / invalid refresh token:
           if (isRevokedTokenError(error)) {
-            console.warn('[Auth] Refresh token rejected by server:', error.message);
+            console.warn('[Auth] Refresh token rejected by server:', getErrorMessage(error));
             const didPurge = purgeSessionAndMarkReauth({
               failedRefreshToken: storedBefore?.refresh_token,
             });
@@ -216,7 +397,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               }
             }
           } else {
-            console.error('Unable to restore auth session:', error.message);
+            console.error('Unable to restore auth session:', getErrorMessage(error));
           }
 
           if (mounted) {
@@ -227,6 +408,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         if (mounted) {
+          if (!initialSession) {
+            if (sessionRef.current) {
+              // Do not clobber a session that was already established via onAuthStateChange.
+              finishLoadingAfterProfile();
+              return;
+            }
+            if (
+              storedBefore &&
+              (isAuthRateLimitCircuitOpen() || (typeof navigator !== 'undefined' && !navigator.onLine))
+            ) {
+              applySession(getStoredSessionSnapshot() ?? storedBefore);
+              finishLoadingAfterProfile();
+              return;
+            }
+          }
           applySession(initialSession);
           finishLoadingAfterProfile();
         }
@@ -237,6 +433,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           (isRateLimitOrTransientAuthError(error) || (typeof navigator !== 'undefined' && !navigator.onLine)) &&
           fallbackSession
         ) {
+          if (isRateLimitAuthError(error)) {
+            openAuthRateLimitCircuit();
+            scheduleCircuitRecovery();
+          }
           if (mounted) {
             applySession(fallbackSession);
             finishLoadingAfterProfile();
@@ -245,12 +445,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         if (isRevokedTokenError(error)) {
-          purgeSessionAndMarkReauth({ failedRefreshToken: storedBefore?.refresh_token });
+          const didPurge = purgeSessionAndMarkReauth({ failedRefreshToken: storedBefore?.refresh_token });
+          if (!didPurge) {
+            const latestSession = getStoredSessionSnapshot();
+            if (latestSession && mounted) {
+              applySession(latestSession);
+              finishLoadingAfterProfile();
+              return;
+            }
+          }
         }
         if (mounted) {
           clearAuthState();
           setIsLoading(false);
         }
+      } finally {
+        unsubscribeBootCircuit?.();
       }
     }
 
@@ -269,23 +479,42 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     // Recover session seamlessly when returning online after sleep or Wi-Fi switch
     const handleOnline = () => {
-      if (!mounted || isCircuitOpen()) return;
+      if (!mounted) return;
+      if (isAuthRateLimitCircuitOpen()) {
+        scheduleCircuitRecovery();
+        return;
+      }
       if (document.visibilityState === 'visible') {
         void supabase.auth.startAutoRefresh();
       }
-      void supabase.auth.getSession().then(({ data: { session: refreshedSession } }) => {
-        if (mounted && refreshedSession) {
-          applySession(refreshedSession);
-        }
-      }).catch(() => {
-        // Ignore transient reconnect errors
-      });
+      void recoverSessionFromNetwork();
     };
 
     const handleVisibilityChange = () => {
       if (!mounted) return;
-      if (document.visibilityState === 'visible' && navigator.onLine && !isCircuitOpen()) {
+      if (document.visibilityState === 'visible') {
+        // Reconcile state with storage in case another tab rotated tokens while this
+        // tab was suspended (e.g., mobile PWA / BFCache) and missed BroadcastChannel events.
+        const storedNow = getStoredSessionSnapshot();
+        if (
+          storedNow &&
+          (!sessionRef.current || storedNow.access_token !== sessionRef.current.access_token)
+        ) {
+          applySession(storedNow);
+        }
+
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          return;
+        }
+        if (isAuthRateLimitCircuitOpen()) {
+          scheduleCircuitRecovery();
+          return;
+        }
+
         void supabase.auth.startAutoRefresh();
+        if (sessionNeedsRefreshSoon(storedNow)) {
+          void recoverSessionFromNetwork();
+        }
       } else if (document.visibilityState === 'hidden') {
         void supabase.auth.stopAutoRefresh();
       }
@@ -297,6 +526,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     return () => {
       mounted = false;
+      clearCircuitRecoveryTimer();
+      unsubscribeCircuit();
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('online', handleOnline);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
@@ -305,8 +536,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [applySession, clearAuthState]);
 
   const signOut = useCallback(async () => {
+    isSigningOutRef.current = true;
     try {
-      await supabase.auth.signOut();
+      const { error } = await supabase.auth.signOut();
+      if (error) {
+        console.warn('SignOut warning:', error);
+        try {
+          await supabase.auth.signOut({ scope: 'local' });
+        } catch {
+          // ignore fallback errors
+        }
+      }
     } catch (error) {
       console.warn('SignOut warning:', error);
       try {
@@ -316,6 +556,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     } finally {
       clearAuthState();
+      isSigningOutRef.current = false;
     }
   }, [clearAuthState]);
 
