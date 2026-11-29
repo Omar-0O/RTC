@@ -19,13 +19,19 @@ export default defineConfig(({ mode }) => ({
         try {
           const swPath = path.resolve(__dirname, "dist/sw.js");
           if (fs.existsSync(swPath)) {
-            let content = fs.readFileSync(swPath, "utf-8");
-            // Replace the hardcoded version line in the bundled output
-            content = content.replace(
-              /const CACHE_VERSION = 'v3';/,
+            const content = fs.readFileSync(swPath, "utf-8");
+            const cacheVersionPattern = /const CACHE_VERSION = ['"][^'"]+['"];/;
+            if (!cacheVersionPattern.test(content)) {
+              console.warn(
+                "[inject-sw-version] Could not find CACHE_VERSION declaration in dist/sw.js; skipping injection."
+              );
+              return;
+            }
+            const updatedContent = content.replace(
+              cacheVersionPattern,
               `const CACHE_VERSION = '${buildVersion}';`
             );
-            fs.writeFileSync(swPath, content, "utf-8");
+            fs.writeFileSync(swPath, updatedContent, "utf-8");
             console.log(`[inject-sw-version] Successfully injected CACHE_VERSION = ${buildVersion} into dist/sw.js`);
           } else {
             console.warn("[inject-sw-version] dist/sw.js not found");
