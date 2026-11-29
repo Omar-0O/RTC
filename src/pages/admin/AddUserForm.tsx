@@ -34,6 +34,7 @@ import type { Database } from '@/integrations/supabase/types';
 import { getSafeImageExtension, isSafeImageFile, SAFE_IMAGE_ACCEPT } from '@/utils/safeImages';
 import { isFutureDate } from '@/utils/dateUtils';
 import { getCroppedImg } from '@/utils/imageCrop';
+import { canManageUserRoles, getAssignableRoles, getRoleLabel } from '@/utils/roles';
 
 type CommitteeOption = Pick<Database['public']['Tables']['committees']['Row'], 'id' | 'name' | 'name_ar'>;
 type ProfileUpdate = Database['public']['Tables']['profiles']['Update'];
@@ -357,23 +358,20 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="grid gap-2">
             <Label htmlFor="role">{t('users.role')}</Label>
-            <Select value={formRole} onValueChange={(value) => setFormRole(value as UserRole)}>
+            <Select
+              value={formRole}
+              onValueChange={(value) => setFormRole(value as UserRole)}
+              disabled={!canManageUserRoles(primaryRole)}
+            >
               <SelectTrigger>
                 <SelectValue placeholder={t('users.role')} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="volunteer">{t('common.volunteer')}</SelectItem>
-                <SelectItem value="committee_leader">{t('common.committeeLeader')}</SelectItem>
-                <SelectItem value="supervisor">{t('common.supervisor')}</SelectItem>
-                <SelectItem value="hr">{t('common.hr')}</SelectItem>
-                <SelectItem value="head_hr">{t('common.head_hr')}</SelectItem>
-                <SelectItem value="head_caravans">{t('common.head_caravans')}</SelectItem>
-                <SelectItem value="head_events">{t('common.head_events')}</SelectItem>
-                <SelectItem value="head_ethics">{t('common.head_ethics')}</SelectItem>
-                <SelectItem value="head_quran">{t('common.head_quran')}</SelectItem>
-                <SelectItem value="head_marketing">{t('common.head_marketing')}</SelectItem>
-                <SelectItem value="head_ashbal">{t('common.head_ashbal')}</SelectItem>
-
+                {getAssignableRoles(primaryRole).map((role) => (
+                  <SelectItem key={role} value={role}>
+                    {getRoleLabel(role, isRTL)}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>

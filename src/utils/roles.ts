@@ -44,6 +44,75 @@ const ROLE_LABELS: Record<UserRole, { ar: string; en: string }> = {
   marketing_member: { ar: 'عضو لجنة التسويق', en: 'Marketing Team Member' },
 };
 
+export const BRANCH_DELEGATED_ROLES: readonly UserRole[] = [
+  'volunteer',
+  'committee_leader',
+  'marketing_member',
+  'hr',
+  'head_production',
+  'head_fourth_year',
+  'head_caravans',
+  'head_events',
+  'head_ethics',
+  'head_quran',
+  'head_marketing',
+  'head_ashbal',
+];
+
+export const ALL_ASSIGNABLE_ROLES: readonly UserRole[] = [
+  'volunteer',
+  'committee_leader',
+  'supervisor',
+  'branch_admin',
+  'hr',
+  'head_hr',
+  'head_caravans',
+  'head_events',
+  'head_ethics',
+  'head_quran',
+  'head_marketing',
+  'head_ashbal',
+  'head_production',
+  'head_fourth_year',
+  'marketing_member',
+];
+
+const GLOBAL_ROLE_MANAGERS: readonly UserRole[] = ['admin', 'executive'];
+const BRANCH_ROLE_MANAGERS: readonly UserRole[] = ['branch_admin', 'head_hr', 'supervisor'];
+
+/**
+ * Returns whether an actor with `actorRole` is permitted to assign user roles.
+ */
+export function canManageUserRoles(actorRole: UserRole): boolean {
+  return GLOBAL_ROLE_MANAGERS.includes(actorRole) || BRANCH_ROLE_MANAGERS.includes(actorRole);
+}
+
+/**
+ * Returns the list of target roles that `actorRole` may assign, matching RLS boundaries.
+ */
+export function getAssignableRoles(actorRole: UserRole): readonly UserRole[] {
+  if (GLOBAL_ROLE_MANAGERS.includes(actorRole)) {
+    return ALL_ASSIGNABLE_ROLES;
+  }
+  if (BRANCH_ROLE_MANAGERS.includes(actorRole)) {
+    return BRANCH_DELEGATED_ROLES;
+  }
+  return ['volunteer'];
+}
+
+/**
+ * Returns whether `actorRole` can change the role of a target user currently holding `currentTargetRole`.
+ */
+export function canModifyTargetUserRole(actorRole: UserRole, currentTargetRole: UserRole): boolean {
+  if (GLOBAL_ROLE_MANAGERS.includes(actorRole)) {
+    return true;
+  }
+  if (BRANCH_ROLE_MANAGERS.includes(actorRole)) {
+    return BRANCH_DELEGATED_ROLES.includes(currentTargetRole);
+  }
+  return false;
+}
+
 export function getRoleLabel(role: string | null | undefined, isRTL: boolean): string {
   if (!role) return isRTL ? 'متطوع' : 'Volunteer';
   const match = ROLE_LABELS[role as UserRole];

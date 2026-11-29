@@ -1,15 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UpdateUserPayload } from './users.service';
 
-const { mockSelect, mockEq, mockUpdate, mockFrom } = vi.hoisted(() => {
+const { mockSelect, mockEq, mockUpdate, mockDelete, mockDeleteEq, mockUpsert, mockFrom } = vi.hoisted(() => {
   const select = vi.fn();
   const eq = vi.fn();
   const update = vi.fn(() => ({ eq }));
-  const from = vi.fn(() => ({ update }));
+  const deleteEq = vi.fn();
+  const del = vi.fn(() => ({ eq: deleteEq }));
+  const upsert = vi.fn();
+  const from = vi.fn(() => ({ update, delete: del, upsert }));
   return {
     mockSelect: select,
     mockEq: eq,
     mockUpdate: update,
+    mockDelete: del,
+    mockDeleteEq: deleteEq,
+    mockUpsert: upsert,
     mockFrom: from,
   };
 });
@@ -54,6 +60,9 @@ describe('users.service schema-cache fallback', () => {
     mockUpdate.mockClear();
     mockEq.mockReset();
     mockSelect.mockReset();
+    mockDelete.mockClear();
+    mockDeleteEq.mockReset();
+    mockUpsert.mockReset();
 
     mockEq.mockImplementation(() => ({
       select: mockSelect,
@@ -152,5 +161,69 @@ describe('users.service schema-cache fallback', () => {
 
     expect(mockUpdate).toHaveBeenCalledTimes(3);
     expect(mockUpdate.mock.calls[2][0]).toEqual({ is_active: true });
+  });
+
+  it('uses upsert without deleting when promoting a volunteer to head_marketing via updateUser', async () => {
+    const { updateUser } = await import('./users.service');
+
+    mockSelect.mockResolvedValueOnce({
+      data: [{ id: 'u1' }],
+      error: null,
+    });
+    mockUpsert.mockResolvedValueOnce({ error: null });
+
+    await expect(
+      updateUser({
+        ...basePayload,
+        role: 'head_marketing',
+        previousRole: 'volunteer',
+      })
+    ).resolves.toBeUndefined();
+
+    expect(mockDelete).not.toHaveBeenCalled();
+    expect(mockUpsert).toHaveBeenCalledTimes(1);
+    expect(mockUpsert).toHaveBeenCalledWith(
+      { user_id: 'u1', role: 'head_marketing' },
+      { onConflict: 'user_id' }
+    );
+  });
+
+  it('deletes the user_roles row when changing a user back to volunteer via updateUser', async () => {
+    const { updateUser } = await import('./users.service');
+
+    mockSelect.mockResolvedValueOnce({
+      data: [{ id: 'u1' }],
+      error: null,
+    });
+    mockDeleteEq.mockResolvedValueOnce({ error: null });
+
+    await expect(
+      updateUser({
+        ...basePayload,
+        role: 'volunteer',
+        previousRole: 'head_marketing',
+      })
+    ).resolves.toBeUndefined();
+
+    expect(mockUpsert).not.toHaveBeenCalled();
+    expect(mockDelete).toHaveBeenCalledTimes(1);
+    expect(mockDeleteEq).toHaveBeenCalledWith('user_id', 'u1');
+  });
+
+  it('uses upsert for non-volunteer roles and delete for volunteer in updateUserRole', async () => {
+    const { updateUserRole } = await import('./users.service');
+
+    mockUpsert.mockResolvedValueOnce({ error: null });
+    await expect(updateUserRole('u1', 'head_marketing')).resolves.toBeUndefined();
+    expect(mockUpsert).toHaveBeenCalledWith(
+      { user_id: 'u1', role: 'head_marketing' },
+      { onConflict: 'user_id' }
+    );
+    expect(mockDelete).not.toHaveBeenCalled();
+
+    mockDeleteEq.mockResolvedValueOnce({ error: null });
+    await expect(updateUserRole('u1', 'volunteer')).resolves.toBeUndefined();
+    expect(mockDelete).toHaveBeenCalledTimes(1);
+    expect(mockDeleteEq).toHaveBeenCalledWith('user_id', 'u1');
   });
 });

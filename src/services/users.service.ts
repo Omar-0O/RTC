@@ -416,6 +416,23 @@ export async function createUser(payload: CreateUserPayload): Promise<{ userId: 
   return { userId };
 }
 
+async function persistUserRole(userId: string, role: string): Promise<void> {
+  if (role === 'volunteer') {
+    const { error: deleteError } = await supabase.from('user_roles').delete().eq('user_id', userId);
+    if (deleteError) throw deleteError;
+    return;
+  }
+
+  const rolePayload: UserRoleInsert = {
+    user_id: userId,
+    role: role as UserRoleInsert['role'],
+  };
+  const { error: upsertError } = await supabase
+    .from('user_roles')
+    .upsert(rolePayload, { onConflict: 'user_id' });
+  if (upsertError) throw upsertError;
+}
+
 export async function updateUser(payload: UpdateUserPayload): Promise<void> {
   const baseUpdates: ProfileUpdate = {
     full_name: payload.fullName,
@@ -464,14 +481,7 @@ export async function updateUser(payload: UpdateUserPayload): Promise<void> {
   }
 
   if (payload.role !== payload.previousRole) {
-    const { error: deleteError } = await supabase.from('user_roles').delete().eq('user_id', payload.userId);
-    if (deleteError) throw deleteError;
-
-    if (payload.role !== 'volunteer') {
-      const rolePayload: UserRoleInsert = { user_id: payload.userId, role: payload.role as UserRoleInsert['role'] };
-      const { error: insertError } = await supabase.from('user_roles').insert(rolePayload);
-      if (insertError) throw insertError;
-    }
+    await persistUserRole(payload.userId, payload.role);
   }
 
   if (payload.password?.trim()) {
@@ -542,15 +552,7 @@ export async function toggleUserActive(userId: string, isActive: boolean): Promi
 }
 
 export async function updateUserRole(userId: string, newRole: string): Promise<void> {
-  const { error: deleteError } = await supabase.from('user_roles').delete().eq('user_id', userId);
-  if (deleteError) throw deleteError;
-
-  if (newRole !== 'volunteer') {
-    const { error } = await supabase
-      .from('user_roles')
-      .insert({ user_id: userId, role: newRole as UserRoleInsert['role'] });
-    if (error) throw error;
-  }
+  await persistUserRole(userId, newRole);
 }
 
 export async function getUserFeatures(userId: string): Promise<string[]> {

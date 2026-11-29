@@ -61,6 +61,15 @@ const DELEGATED_TARGET_ROLES = new Set<AppRole>([
   'volunteer',
   'committee_leader',
   'marketing_member',
+  'hr',
+  'head_production',
+  'head_fourth_year',
+  'head_caravans',
+  'head_events',
+  'head_ethics',
+  'head_quran',
+  'head_marketing',
+  'head_ashbal',
 ])
 const VALID_APP_ROLES = new Set<AppRole>([
   'admin',
