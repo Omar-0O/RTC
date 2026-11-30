@@ -1218,6 +1218,67 @@ export type Database = {
           },
         ]
       }
+      emotional_balance_submissions: {
+        Row: {
+          branch_id: string | null
+          created_at: string
+          details: string
+          id: string
+          proof_url: string | null
+          recipient_volunteer_id: string
+          status: Database["public"]["Enums"]["submission_status"]
+          submitted_at: string
+          updated_at: string
+          volunteer_id: string
+        }
+        Insert: {
+          branch_id?: string | null
+          created_at?: string
+          details: string
+          id?: string
+          proof_url?: string | null
+          recipient_volunteer_id: string
+          status?: Database["public"]["Enums"]["submission_status"]
+          submitted_at?: string
+          updated_at?: string
+          volunteer_id: string
+        }
+        Update: {
+          branch_id?: string | null
+          created_at?: string
+          details?: string
+          id?: string
+          proof_url?: string | null
+          recipient_volunteer_id?: string
+          status?: Database["public"]["Enums"]["submission_status"]
+          submitted_at?: string
+          updated_at?: string
+          volunteer_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "emotional_balance_submissions_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "emotional_balance_submissions_recipient_volunteer_id_fkey"
+            columns: ["recipient_volunteer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "emotional_balance_submissions_volunteer_id_fkey"
+            columns: ["volunteer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ethics_calls: {
         Row: {
           accepted_count: number | null

@@ -58,6 +58,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { supabase } from '@/integrations/supabase/client';
+import { isEligibleForEmotionalBalance } from '@/utils/emotionalBalance';
 import { useState, useEffect } from 'react';
 
 export function AppSidebar() {
@@ -228,6 +229,7 @@ export function AppSidebar() {
     { title: t('nav.dashboard'), url: '/dashboard', icon: Home },
     { title: isRTL ? 'داشبورد HR' : 'HR Dashboard', url: '/hr/dashboard', icon: BarChart3 },
     { title: isRTL ? 'إدارة المشاركات' : 'Submission Management', url: '/hr/submissions', icon: FileCheck },
+    { title: isRTL ? 'مشاركات الرصيد العاطفي' : 'Emotional Balance Log', url: '/hr/emotional-balance', icon: Heart },
     { title: isRTL ? 'تحت المتابعة' : 'Under Follow-Up', url: '/supervisor/under-follow-up', icon: UserCheck },
     { title: t('nav.userManagement'), url: '/admin/users', icon: Users },
     { title: isRTL ? 'أيام الميلاد' : 'Birthdays', url: '/birthdays', icon: Cake },
@@ -252,6 +254,7 @@ export function AppSidebar() {
           { title: t('nav.dashboard'), url: '/dashboard', icon: Home },
           { title: isRTL ? 'داشبورد HR' : 'HR Dashboard', url: '/hr/dashboard', icon: BarChart3 },
           { title: isRTL ? 'إدارة المشاركات' : 'Submission Management', url: '/hr/submissions', icon: FileCheck },
+          { title: isRTL ? 'مشاركات الرصيد العاطفي' : 'Emotional Balance Log', url: '/hr/emotional-balance', icon: Heart },
           { title: isRTL ? 'تحت المتابعة' : 'Under Follow-Up', url: '/supervisor/under-follow-up', icon: UserCheck },
           { title: isRTL ? 'شيت المتابعة' : 'Follow-Up Sheet', url: '/admin/followup', icon: UserCheck },
           { title: isRTL ? 'المدربين' : 'Trainers', url: '/trainers', icon: UserCheck },
@@ -416,6 +419,10 @@ export function AppSidebar() {
         item: { title: isRTL ? 'إدارة المشاركات' : 'Submission Management', url: '/hr/submissions', icon: FileCheck }
       },
       {
+        feature: 'hr_management',
+        item: { title: isRTL ? 'مشاركات الرصيد العاطفي' : 'Emotional Balance Log', url: '/hr/emotional-balance', icon: Heart }
+      },
+      {
         feature: 'reports_view',
         item: { title: t('nav.reports'), url: '/admin/reports', icon: BarChart3 }
       },
@@ -471,6 +478,28 @@ export function AppSidebar() {
     navItems = [...navItems, { title: isRTL ? 'غراماتك' : 'Your Fines', url: '/my-fines', icon: AlertTriangle }];
   }
 
+  const showEmotionalBalance =
+    isEligibleForEmotionalBalance(profile?.level) &&
+    !['admin', 'executive'].includes(primaryRole);
+
+  if (showEmotionalBalance && !navItems.some(i => i.url === '/emotional-balance')) {
+    const emotionalBalanceItem = {
+      title: t('nav.emotionalBalance'),
+      url: '/emotional-balance',
+      icon: Heart,
+    };
+    const activityIdx = navItems.findIndex(i => i.url.endsWith('/activity'));
+    if (activityIdx !== -1) {
+      navItems = [
+        ...navItems.slice(0, activityIdx + 1),
+        emotionalBalanceItem,
+        ...navItems.slice(activityIdx + 1),
+      ];
+    } else {
+      navItems = [...navItems, emotionalBalanceItem];
+    }
+  }
+
   // Push "غراماتك" (/my-fines) to the very bottom of the nav list if present so it stands out
   const myFinesIdx = navItems.findIndex(i => i.url === '/my-fines');
   if (myFinesIdx !== -1 && myFinesIdx !== navItems.length - 1) {
@@ -481,6 +510,9 @@ export function AppSidebar() {
   const isDismissed = profile?.is_active === false;
   if (isDismissed) {
     navItems = [{ title: t('nav.logActivity'), url: '/activity', icon: Activity }];
+    if (showEmotionalBalance) {
+      navItems.push({ title: t('nav.emotionalBalance'), url: '/emotional-balance', icon: Heart });
+    }
   }
 
   const displayName = (isRTL

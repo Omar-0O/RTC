@@ -4,6 +4,7 @@ import { AppSidebar } from './AppSidebar';
 import { Separator } from '@/components/ui/separator';
 import { useAuth } from '@/contexts/AuthContext';
 import { isDeactivatedUser } from '@/services/auth.service';
+import { isEligibleForEmotionalBalance } from '@/utils/emotionalBalance';
 import logo from '@/assets/logo.webp';
 
 export function AppLayout() {
@@ -20,7 +21,10 @@ export function AppLayout() {
   }
 
   const isDismissed = isDeactivatedUser(profile, user?.email);
-  if (isDismissed && location.pathname !== '/activity') {
+  const canAccessWhileDismissed =
+    location.pathname === '/activity' ||
+    (location.pathname === '/emotional-balance' && isEligibleForEmotionalBalance(profile?.level));
+  if (isDismissed && !canAccessWhileDismissed) {
     return <Navigate to="/activity" replace />;
   }
 

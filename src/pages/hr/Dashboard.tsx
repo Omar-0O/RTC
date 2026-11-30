@@ -39,7 +39,8 @@ import {
     X,
     Eye,
     ChevronLeft,
-    ChevronRight
+    ChevronRight,
+    Heart
 } from 'lucide-react';
 import { startOfMonth, endOfMonth, format } from 'date-fns';
 import { ar } from 'date-fns/locale';
@@ -50,6 +51,11 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Progress } from "@/components/ui/progress";
 import { Navigate } from 'react-router-dom';
 import { appendJsonSheet, ensureXlsxFilename, loadXlsx } from '@/utils/xlsx';
+import { ProofImagePreview } from '@/components/ProofImagePreview';
+import {
+    getEmotionalBalanceTarget,
+    isMissingEmotionalBalanceTableError,
+} from '@/utils/emotionalBalance';
 
 interface Profile {
     id: string;
@@ -86,6 +92,20 @@ interface Submission {
     } | null;
 }
 
+interface EmotionalBalanceSubmissionRecord {
+    id: string;
+    volunteer_id: string;
+    recipient_volunteer_id: string;
+    details: string;
+    proof_url: string | null;
+    status: string;
+    submitted_at: string;
+    recipient: {
+        full_name: string | null;
+        full_name_ar: string | null;
+    } | null;
+}
+
 interface VolunteerStats {
     volunteer: Profile;
     approvedCount: number;
@@ -94,6 +114,10 @@ interface VolunteerStats {
     target: number;
     remaining: number;
     submissions: Submission[];
+    emotionalTarget: number;
+    emotionalApprovedCount: number;
+    emotionalRemaining: number;
+    emotionalSubmissions: EmotionalBalanceSubmissionRecord[];
 }
 
 export default function HRDashboard() {
@@ -109,6 +133,7 @@ export default function HRDashboard() {
 
     const [volunteers, setVolunteers] = useState<Profile[]>([]);
     const [allSubmissions, setAllSubmissions] = useState<Submission[]>([]);
+    const [allEmotionalSubmissions, setAllEmotionalSubmissions] = useState<EmotionalBalanceSubmissionRecord[]>([]);
     const [isLoading, setIsLoading] = useState(true);
 
     // Filters state
@@ -166,19 +191,39 @@ export default function HRDashboard() {
                 .gte('submitted_at', startDate.toISOString())
                 .lte('submitted_at', endDate.toISOString());
 
+            let emotionalSubmissionsQuery = supabase
+                .from('emotional_balance_submissions')
+                .select(`
+                    id,
+                    volunteer_id,
+                    recipient_volunteer_id,
+                    details,
+                    proof_url,
+                    status,
+                    submitted_at,
+                    recipient:profiles!emotional_balance_submissions_recipient_volunteer_id_fkey(full_name, full_name_ar)
+                `)
+                .gte('submitted_at', startDate.toISOString())
+                .lte('submitted_at', endDate.toISOString());
+
             if (activeBranch?.id) {
                 profilesQuery = profilesQuery.eq('branch_id', activeBranch.id);
                 submissionsQuery = submissionsQuery.eq('branch_id', activeBranch.id);
+                emotionalSubmissionsQuery = emotionalSubmissionsQuery.eq('branch_id', activeBranch.id);
             }
 
-            const [adminRolesResult, profilesResult, submissionsResult] = await Promise.all([
+            const [adminRolesResult, profilesResult, submissionsResult, emotionalResult] = await Promise.all([
                 adminRolesQuery,
                 profilesQuery,
                 submissionsQuery,
+                emotionalSubmissionsQuery,
             ]);
             if (adminRolesResult.error) throw adminRolesResult.error;
             if (profilesResult.error) throw profilesResult.error;
             if (submissionsResult.error) throw submissionsResult.error;
+            if (emotionalResult.error && !isMissingEmotionalBalanceTableError(emotionalResult.error)) {
+                throw emotionalResult.error;
+            }
 
             const adminIds = new Set((adminRolesResult.data || []).map((role) => role.user_id));
             const nonAdminVolunteers = (profilesResult.data || []).filter(
@@ -187,6 +232,11 @@ export default function HRDashboard() {
             setVolunteers(nonAdminVolunteers);
 
             setAllSubmissions((submissionsResult.data || []) as unknown as Submission[]);
+            setAllEmotionalSubmissions(
+                emotionalResult.error
+                    ? []
+                    : ((emotionalResult.data || []) as unknown as EmotionalBalanceSubmissionRecord[]),
+            );
         } catch (error) {
             console.error('Error fetching HR Dashboard data:', error);
             toast.error(isRTL ? 'فشل في تحميل بيانات داشبورد HR' : 'Failed to load HR Dashboard data');
@@ -238,6 +288,17 @@ export default function HRDashboard() {
         return indexedSubmissions;
     }, [allSubmissions]);
 
+    const emotionalByVolunteer = useMemo(() => {
+        const indexed = new Map<string, EmotionalBalanceSubmissionRecord[]>();
+        for (const record of allEmotionalSubmissions) {
+            if (!record.volunteer_id) continue;
+            const list = indexed.get(record.volunteer_id) || [];
+            list.push(record);
+            indexed.set(record.volunteer_id, list);
+        }
+        return indexed;
+    }, [allEmotionalSubmissions]);
+
     // Calculate aggregated volunteer stats in O(volunteers + submissions).
     const volunteerStatsList: VolunteerStats[] = useMemo(() => {
         return volunteers.map(volunteer => {
@@ -249,6 +310,11 @@ export default function HRDashboard() {
             const target = getVolunteerTarget(volunteer.level);
             const remaining = Math.max(0, target - approvedCount);
 
+            const emotionalSubmissions = emotionalByVolunteer.get(volunteer.id) || [];
+            const emotionalTarget = getEmotionalBalanceTarget(volunteer.level);
+            const emotionalApprovedCount = emotionalSubmissions.filter(s => s.status === 'approved').length;
+            const emotionalRemaining = emotionalTarget > 0 ? Math.max(0, emotionalTarget - emotionalApprovedCount) : 0;
+
             return {
                 volunteer,
                 approvedCount,
@@ -256,15 +322,21 @@ export default function HRDashboard() {
                 rejectedCount,
                 target,
                 remaining,
-                submissions
+                submissions,
+                emotionalTarget,
+                emotionalApprovedCount,
+                emotionalRemaining,
+                emotionalSubmissions,
             };
         }).sort((a, b) => {
-            // Sort: completed first, or by approved count descending
-            if (a.remaining === 0 && b.remaining > 0) return -1;
-            if (b.remaining === 0 && a.remaining > 0) return 1;
+            // Sort: fully completed first, or by approved count descending
+            const aDone = a.remaining === 0 && a.emotionalRemaining === 0;
+            const bDone = b.remaining === 0 && b.emotionalRemaining === 0;
+            if (aDone && !bDone) return -1;
+            if (bDone && !aDone) return 1;
             return b.approvedCount - a.approvedCount;
         });
-    }, [submissionsByVolunteer, volunteers]);
+    }, [emotionalByVolunteer, submissionsByVolunteer, volunteers]);
 
     // Apply client filters
     const filteredVolunteerStats = useMemo(() => {
@@ -285,11 +357,11 @@ export default function HRDashboard() {
             // 3. Status filter
             let matchesStatus = true;
             if (statusFilter === 'completed') {
-                matchesStatus = item.remaining === 0;
+                matchesStatus = item.remaining === 0 && item.emotionalRemaining === 0;
             } else if (statusFilter === 'in_progress') {
-                matchesStatus = item.remaining > 0 && item.approvedCount > 0;
+                matchesStatus = (item.remaining > 0 || item.emotionalRemaining > 0) && (item.approvedCount > 0 || item.emotionalApprovedCount > 0);
             } else if (statusFilter === 'no_participation') {
-                matchesStatus = item.approvedCount === 0 && item.pendingCount === 0;
+                matchesStatus = item.approvedCount === 0 && item.pendingCount === 0 && item.emotionalApprovedCount === 0;
             }
 
             return matchesSearch && matchesLevel && matchesStatus;
@@ -299,9 +371,9 @@ export default function HRDashboard() {
     // KPI Aggregations
     const kpis = useMemo(() => {
         const total = volunteerStatsList.length;
-        const completed = volunteerStatsList.filter(item => item.remaining === 0).length;
-        const inProgress = volunteerStatsList.filter(item => item.remaining > 0 && item.approvedCount > 0).length;
-        const noParticipation = volunteerStatsList.filter(item => item.approvedCount === 0 && item.pendingCount === 0).length;
+        const completed = volunteerStatsList.filter(item => item.remaining === 0 && item.emotionalRemaining === 0).length;
+        const inProgress = volunteerStatsList.filter(item => (item.remaining > 0 || item.emotionalRemaining > 0) && (item.approvedCount > 0 || item.emotionalApprovedCount > 0)).length;
+        const noParticipation = volunteerStatsList.filter(item => item.approvedCount === 0 && item.pendingCount === 0 && item.emotionalApprovedCount === 0).length;
 
         // Completion percentage
         const completionRate = total > 0 ? Math.round((completed / total) * 100) : 0;
@@ -330,9 +402,9 @@ export default function HRDashboard() {
         const data = filteredVolunteerStats.map((item, index) => {
             const v = item.volunteer;
             const levelObj = getLevelText(v.level);
-            const statusLabel = item.remaining === 0
+            const statusLabel = item.remaining === 0 && item.emotionalRemaining === 0
                 ? (isRTL ? 'مكتمل' : 'Completed')
-                : item.approvedCount > 0
+                : item.approvedCount > 0 || item.emotionalApprovedCount > 0
                     ? (isRTL ? 'متبقي مشاركات' : 'In Progress')
                     : (isRTL ? 'لم يشارك' : 'No Participations');
 
@@ -342,9 +414,11 @@ export default function HRDashboard() {
                 [isRTL ? 'الدرجة التطوعية' : 'Volunteer Grade']: isRTL ? levelObj.ar : levelObj.en,
                 [isRTL ? 'اللجنة' : 'Committee']: v.committees ? (isRTL ? v.committees.name_ar : v.committees.name) : '-',
                 [isRTL ? 'المشاركات المقبولة' : 'Approved Participations']: item.approvedCount,
-                [isRTL ? 'المشاركات المعلقة' : 'Pending Participations']: item.pendingCount,
                 [isRTL ? 'تارجت المشاركات' : 'Target Participations']: item.target,
                 [isRTL ? 'ناقص كام مشاركة' : 'Deficit (Remaining)']: item.remaining,
+                [isRTL ? 'مشاركات الرصيد العاطفي' : 'Emotional Balance Participations']: item.emotionalTarget > 0 ? item.emotionalApprovedCount : '-',
+                [isRTL ? 'تارجت الرصيد العاطفي' : 'Emotional Balance Target']: item.emotionalTarget > 0 ? item.emotionalTarget : '-',
+                [isRTL ? 'عجز الرصيد العاطفي' : 'Emotional Balance Deficit']: item.emotionalTarget > 0 ? item.emotionalRemaining : '-',
                 [isRTL ? 'الحالة' : 'Status']: statusLabel,
                 [isRTL ? 'رقم الهاتف' : 'Phone Number']: v.phone || '-'
             };
@@ -373,9 +447,23 @@ export default function HRDashboard() {
         const name = isRTL ? (v.full_name_ar || v.full_name) : v.full_name;
         const levelText = isRTL ? getLevelText(v.level).ar : getLevelText(v.level).en;
 
+        const regularPartAr = item.remaining > 0
+            ? `متبقي لك ${item.remaining} مشاركات من تارجت الشهر (${item.target})`
+            : `أتممت تارجت المشاركات الشهرية (${item.target})`;
+        const emotionalPartAr = item.emotionalRemaining > 0
+            ? `، ومتبقي لك ${item.emotionalRemaining} مشاركات رصيد عاطفي من تارجت (${item.emotionalTarget})`
+            : '';
+
+        const regularPartEn = item.remaining > 0
+            ? `${item.remaining} regular participations remaining (target: ${item.target})`
+            : `regular target met (${item.target})`;
+        const emotionalPartEn = item.emotionalRemaining > 0
+            ? `, and ${item.emotionalRemaining} Emotional Balance participations remaining (target: ${item.emotionalTarget})`
+            : '';
+
         const message = isRTL
-            ? `السلام عليكم يا ${name} 👋، حابين نشكرك على مشاركاتك المتميزة خلال شهر ${format(new Date(selectedMonth + '-02'), 'MMMM', { locale: ar })}. حابين نذكرك كدرجة (${levelText}) أن تارجتك هو ${item.target} مشاركات مقبولة. متبقي لك فقط ${item.remaining} مشاركات لتكمل تارجت الشهر. بالتوفيق دائماً! ✨`
-            : `Hello ${name} 👋, we would like to thank you for your awesome participation during ${format(new Date(selectedMonth + '-02'), 'MMMM')}. We wanted to remind you as a (${levelText}) that your monthly target is ${item.target} approved participations. You currently need ${item.remaining} more participations to reach your target. Keep up the good work! ✨`;
+            ? `السلام عليكم يا ${name} 👋، حابين نشكرك على مشاركاتك المتميزة خلال شهر ${format(new Date(selectedMonth + '-02'), 'MMMM', { locale: ar })}. حابين نذكرك كدرجة (${levelText}) أن ${regularPartAr}${emotionalPartAr}. بالتوفيق دائماً! ✨`
+            : `Hello ${name} 👋, thank you for your awesome participation during ${format(new Date(selectedMonth + '-02'), 'MMMM')}. As a (${levelText}), you have ${regularPartEn}${emotionalPartEn}. Keep up the good work! ✨`;
 
         // Clean phone number (remove non-digits, replace leading 0 with country code if needed)
         let cleanedPhone = v.phone.replace(/\D/g, '');
@@ -611,6 +699,7 @@ export default function HRDashboard() {
                                         <TableHead>{isRTL ? 'اللجنة' : 'Committee'}</TableHead>
                                         <TableHead>{isRTL ? 'الدرجة' : 'Grade'}</TableHead>
                                         <TableHead className="text-center">{isRTL ? 'مقبول / التارجت' : 'Approved / Target'}</TableHead>
+                                        <TableHead className="text-center">{isRTL ? 'الرصيد العاطفي' : 'Emotional Balance'}</TableHead>
                                         <TableHead className="text-center">{isRTL ? 'العجز (ناقص كام)' : 'Deficit (Remaining)'}</TableHead>
                                         <TableHead className="w-48">{isRTL ? 'نسبة الإنجاز' : 'Progress'}</TableHead>
                                         <TableHead className="w-32 text-center">{isRTL ? 'الإجراءات' : 'Actions'}</TableHead>
@@ -630,8 +719,10 @@ export default function HRDashboard() {
                                                 ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'
                                                 : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
 
-                                        // Progress percentage
-                                        const progressPercent = Math.min(100, Math.round((item.approvedCount / item.target) * 100));
+                                        // Progress percentage (combined regular + emotional balance targets)
+                                        const totalRequired = item.target + item.emotionalTarget;
+                                        const totalAchieved = Math.min(item.approvedCount, item.target) + (item.emotionalTarget > 0 ? Math.min(item.emotionalApprovedCount, item.emotionalTarget) : 0);
+                                        const progressPercent = totalRequired > 0 ? Math.min(100, Math.round((totalAchieved / totalRequired) * 100)) : 0;
 
                                         return (
                                             <TableRow key={v.id} className="hover:bg-muted/30">
@@ -674,15 +765,37 @@ export default function HRDashboard() {
                                                         </span>
                                                     )}
                                                 </TableCell>
+                                                <TableCell className="text-center font-medium text-sm">
+                                                    {item.emotionalTarget > 0 ? (
+                                                        <div>
+                                                            <span className={item.emotionalRemaining === 0 ? "text-emerald-600 dark:text-emerald-400 font-bold" : "text-rose-600 dark:text-rose-400 font-semibold"}>
+                                                                {item.emotionalApprovedCount}
+                                                            </span>
+                                                            <span className="text-muted-foreground/60 mx-1">/</span>
+                                                            <span className="text-foreground">{item.emotionalTarget}</span>
+                                                        </div>
+                                                    ) : (
+                                                        <span className="text-xs text-muted-foreground">—</span>
+                                                    )}
+                                                </TableCell>
                                                 <TableCell className="text-center">
-                                                    {item.remaining === 0 ? (
+                                                    {item.remaining === 0 && item.emotionalRemaining === 0 ? (
                                                         <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-800 hover:bg-emerald-50 shadow-none">
                                                             {isRTL ? 'مكتمل ✅' : 'Completed ✅'}
                                                         </Badge>
                                                     ) : (
-                                                        <Badge variant="destructive" className="bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:text-rose-400 dark:border-rose-800 hover:bg-rose-50 shadow-none">
-                                                            {isRTL ? `ناقص ${item.remaining}` : `Deficit: ${item.remaining}`}
-                                                        </Badge>
+                                                        <div className="flex flex-col items-center gap-1">
+                                                            {item.remaining > 0 && (
+                                                                <Badge variant="destructive" className="bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:text-rose-400 dark:border-rose-800 hover:bg-rose-50 shadow-none">
+                                                                    {isRTL ? `ناقص ${item.remaining}` : `Deficit: ${item.remaining}`}
+                                                                </Badge>
+                                                            )}
+                                                            {item.emotionalRemaining > 0 && (
+                                                                <Badge variant="outline" className="text-[11px] bg-pink-50 text-pink-700 border-pink-200 dark:bg-pink-950/30 dark:text-pink-300 dark:border-pink-800">
+                                                                    {isRTL ? `عاطفي: ناقص ${item.emotionalRemaining}` : `EB: -${item.emotionalRemaining}`}
+                                                                </Badge>
+                                                            )}
+                                                        </div>
                                                     )}
                                                 </TableCell>
                                                 <TableCell>
@@ -690,7 +803,7 @@ export default function HRDashboard() {
                                                         <Progress
                                                             value={progressPercent}
                                                             className="h-2 flex-1"
-                                                            indicatorClassName={item.remaining === 0 ? "bg-emerald-500" : "bg-primary"}
+                                                            indicatorClassName={item.remaining === 0 && item.emotionalRemaining === 0 ? "bg-emerald-500" : "bg-primary"}
                                                         />
                                                         <span className="text-xs font-semibold text-muted-foreground shrink-0 w-8 text-right">
                                                             {progressPercent}%
@@ -710,8 +823,8 @@ export default function HRDashboard() {
                                                             <Eye className="h-4 w-4 text-blue-500" />
                                                         </Button>
 
-                                                        {/* WhatsApp Reminder (only if remaining > 0) */}
-                                                        {item.remaining > 0 && v.phone && (
+                                                        {/* WhatsApp Reminder (if regular or emotional remaining > 0) */}
+                                                        {(item.remaining > 0 || item.emotionalRemaining > 0) && v.phone && (
                                                             <Button
                                                                 variant="ghost"
                                                                 size="icon"
@@ -789,6 +902,79 @@ export default function HRDashboard() {
                                     </span>
                                 </div>
                             </div>
+
+                            {/* Emotional Balance Summary & Submissions (when eligible) */}
+                            {selectedVolunteerStats.emotionalTarget > 0 && (
+                                <div className="space-y-3 pt-2 border-t">
+                                    <h3 className="font-semibold text-md flex items-center gap-2 text-rose-600 dark:text-rose-400">
+                                        <Heart className="h-4 w-4" />
+                                        {isRTL ? 'مشاركات الرصيد العاطفي' : 'Emotional Balance Participations'} ({selectedVolunteerStats.emotionalApprovedCount} / {selectedVolunteerStats.emotionalTarget})
+                                    </h3>
+
+                                    <div className="grid grid-cols-3 gap-4 text-center">
+                                        <div className="bg-muted/40 p-3 rounded-lg">
+                                            <span className="text-xs text-muted-foreground block">{isRTL ? 'تارجت الرصيد العاطفي' : 'EB Target'}</span>
+                                            <span className="text-lg font-bold">{selectedVolunteerStats.emotionalTarget}</span>
+                                        </div>
+                                        <div className="bg-rose-50 dark:bg-rose-950/20 p-3 rounded-lg">
+                                            <span className="text-xs text-rose-600 dark:text-rose-400 block">{isRTL ? 'المسجل' : 'Logged'}</span>
+                                            <span className="text-lg font-bold text-rose-600 dark:text-rose-400">
+                                                {selectedVolunteerStats.emotionalApprovedCount}
+                                            </span>
+                                        </div>
+                                        <div className={selectedVolunteerStats.emotionalRemaining === 0 ? "bg-emerald-50 dark:bg-emerald-950/20 p-3 rounded-lg" : "bg-rose-50 dark:bg-rose-950/20 p-3 rounded-lg"}>
+                                            <span className={`text-xs block ${selectedVolunteerStats.emotionalRemaining === 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                                                {isRTL ? 'متبقي' : 'Remaining'}
+                                            </span>
+                                            <span className={`text-lg font-bold ${selectedVolunteerStats.emotionalRemaining === 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                                                {selectedVolunteerStats.emotionalRemaining === 0 ? '✓' : selectedVolunteerStats.emotionalRemaining}
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    {selectedVolunteerStats.emotionalSubmissions.length === 0 ? (
+                                        <div className="text-center py-4 text-muted-foreground text-xs">
+                                            {isRTL ? 'لم يسجل هذا العضو أي مشاركات رصيد عاطفي في هذا الشهر.' : 'No Emotional Balance submissions recorded this month.'}
+                                        </div>
+                                    ) : (
+                                        <div className="space-y-2.5">
+                                            {selectedVolunteerStats.emotionalSubmissions.map((eb) => {
+                                                const recipientName = eb.recipient
+                                                    ? (isRTL ? (eb.recipient.full_name_ar || eb.recipient.full_name || '-') : (eb.recipient.full_name || eb.recipient.full_name_ar || '-'))
+                                                    : '-';
+                                                return (
+                                                    <Card key={eb.id} className="border shadow-none">
+                                                        <CardContent className="p-3 space-y-2">
+                                                            <div className="flex justify-between items-start gap-2">
+                                                                <div>
+                                                                    <h4 className="font-semibold text-sm">{recipientName}</h4>
+                                                                    <span className="text-[11px] text-muted-foreground block">
+                                                                        {format(new Date(eb.submitted_at), 'yyyy-MM-dd')}
+                                                                    </span>
+                                                                </div>
+                                                                <Badge className="bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/30 dark:text-rose-300 shadow-none">
+                                                                    {isRTL ? 'رصيد عاطفي' : 'Emotional Balance'}
+                                                                </Badge>
+                                                            </div>
+                                                            <p className="text-xs text-muted-foreground bg-muted/30 p-2 rounded whitespace-pre-wrap">
+                                                                {eb.details}
+                                                            </p>
+                                                            {eb.proof_url && (
+                                                                <ProofImagePreview
+                                                                    proofUrl={eb.proof_url}
+                                                                    alt={isRTL ? 'إثبات الرصيد العاطفي' : 'Emotional Balance proof'}
+                                                                    className="h-20 w-20 rounded-md overflow-hidden border"
+                                                                    imgClassName="h-full w-full object-cover"
+                                                                />
+                                                            )}
+                                                        </CardContent>
+                                                    </Card>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
 
                             {/* Submissions List */}
                             <div className="space-y-4">

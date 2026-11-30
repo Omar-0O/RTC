@@ -1,8 +1,8 @@
 import { createClient, type Session } from '@supabase/supabase-js';
 import type { Database } from './types';
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
-const SUPABASE_PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || 'https://bsicvziazvgppcvsgbsi.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || 'missing-supabase-publishable-key';
 const projectRef = new URL(SUPABASE_URL).hostname.split('.')[0];
 
 export const AUTH_STORAGE_KEY = `sb-${projectRef}-auth-token`;

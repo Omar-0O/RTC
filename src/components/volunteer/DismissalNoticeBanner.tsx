@@ -30,6 +30,18 @@ function getReasonLabel(reason: string | null | undefined, isRTL: boolean): stri
       return isRTL
         ? 'عدم استيفاء الحد الأدنى للمشاركات الشهرية ووجود غرامة مالية غير مسددة'
         : 'Failure to meet the monthly participation target and an outstanding unpaid fine';
+    case 'emotional_target_not_met':
+      return isRTL
+        ? 'عدم استيفاء تارجت مشاركات الرصيد العاطفي الشهري المقرر'
+        : 'Failure to meet the required monthly Emotional Balance participations target';
+    case 'both_targets_not_met':
+      return isRTL
+        ? 'عدم استيفاء الحد الأدنى للمشاركات الشهرية وتارجت مشاركات الرصيد العاطفي'
+        : 'Failure to meet both the monthly participation target and the Emotional Balance target';
+    case 'emotional_target_and_fine':
+      return isRTL
+        ? 'عدم استيفاء تارجت مشاركات الرصيد العاطفي الشهري ووجود غرامة مالية غير مسددة'
+        : 'Failure to meet the monthly Emotional Balance target and an outstanding unpaid fine';
     case 'manual':
       return isRTL
         ? 'قرار إداري لحين مراجعة إدارة الموارد البشرية (HR)'

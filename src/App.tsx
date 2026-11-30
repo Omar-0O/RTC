@@ -18,6 +18,7 @@ import { useRealtimeSync } from "./hooks/useRealtimeSync";
 const Auth = lazy(() => import("./pages/Auth"));
 const VolunteerDashboard = lazy(() => import("./pages/volunteer/Dashboard"));
 const LogActivity = lazy(() => import("./pages/volunteer/LogActivity"));
+const EmotionalBalance = lazy(() => import("./pages/volunteer/EmotionalBalance"));
 const Profile = lazy(() => import("./pages/volunteer/Profile"));
 const MyFines = lazy(() => import("./pages/volunteer/MyFines"));
 const Leaderboard = lazy(() => import("./pages/Leaderboard"));
@@ -45,6 +46,7 @@ const MyEvents = lazy(() => import("./pages/events/MyEvents"));
 const CourseManagement = lazy(() => import("./pages/courses/CourseManagement"));
 const MyCourses = lazy(() => import("./pages/courses/MyCourses"));
 const SubmissionManagement = lazy(() => import("./pages/hr/SubmissionManagement"));
+const EmotionalBalanceSubmissions = lazy(() => import("./pages/hr/EmotionalBalanceSubmissions"));
 const HRDashboard = lazy(() => import("./pages/hr/Dashboard"));
 const Birthdays = lazy(() => import("./pages/admin/Birthdays"));
 const TrainerManagement = lazy(() => import("./pages/trainers/TrainerManagement"));
@@ -220,6 +222,7 @@ function AppRoutes() {
         {/* Volunteer Routes */}
         <Route path="/dashboard" element={<VolunteerDashboard />} />
         <Route path="/activity" element={<LogActivity />} />
+        <Route path="/emotional-balance" element={<EmotionalBalance />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="/my-fines" element={<MyFines />} />
         <Route path="/leaderboard" element={<Leaderboard />} />
@@ -265,6 +268,7 @@ function AppRoutes() {
         {/* HR Routes */}
         <Route path="/hr/dashboard" element={<HRDashboard />} />
         <Route path="/hr/submissions" element={<SubmissionManagement />} />
+        <Route path="/hr/emotional-balance" element={<EmotionalBalanceSubmissions />} />
         <Route path="/birthdays" element={<Birthdays />} />
 
         {/* Ethics Routes */}

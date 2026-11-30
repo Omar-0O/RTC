@@ -15,6 +15,7 @@ const translations: Record<Language, Record<string, string>> = {
     // Navigation
     'nav.dashboard': 'Dashboard',
     'nav.logActivity': 'Log Activity',
+    'nav.emotionalBalance': 'Emotional Balance',
     'nav.leaderboard': 'Race of Goodness',
     'nav.profile': 'My Profile',
     'nav.reviewSubmissions': 'Review Submissions',
@@ -291,6 +292,7 @@ const translations: Record<Language, Record<string, string>> = {
     // Navigation
     'nav.dashboard': 'داشبورد',
     'nav.logActivity': 'تسجيل مشاركة',
+    'nav.emotionalBalance': 'الرصيد العاطفي',
     'nav.leaderboard': 'سباق الخير',
     'nav.profile': 'بروفايل',
     'nav.reviewSubmissions': 'مراجعة الطلبات',
