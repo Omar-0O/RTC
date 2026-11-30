@@ -48,3 +48,12 @@ No task is complete until all pass:
 ✓ **Security Scan**: 0 critical vulnerabilities  
 ✓ **No New Warnings**: 0 new compiler or lint warnings  
 ✓ **Documentation**: Updated when APIs, setup, or setup steps change  
+
+---
+
+## Browser Support & Modern Web Guidance Policy
+
+- **Frontend / Web Platform Skill**: Use [`modern-web-guidance`](file:///.agents/skills/modern-web-guidance/SKILL.md) (Tier 3–4, subordinate to `AGENTS.md` and `rtc-project-governance`) for UI components, CSS layout/animation, forms, accessibility, PWA, and client-side web performance/security tasks. Do not trigger it for SQL/Supabase backend, CI/CD, tests, or tooling tasks.
+- **Browser Support**: Target **Baseline Widely Available** (covering iOS Safari, Android PWA/WebView, and desktop browsers). Allow **Newly Available** web features only with lightweight graceful degradation (≤ 20 lines, no heavy polyfills).
+- **Framework Alignment**: Adapt vanilla HTML/CSS/JS guidance to RTC's **React 18 + Tailwind CSS 3 + Radix/shadcn** stack and `ES2020` TypeScript lib (`tsconfig.app.json`). Do not replace working Radix primitives unnecessarily or introduce unsupported Tailwind v4-only syntax.
+- **Telemetry**: Prefer `DISABLE_TELEMETRY=1` when invoking the `modern-web-guidance` CLI.

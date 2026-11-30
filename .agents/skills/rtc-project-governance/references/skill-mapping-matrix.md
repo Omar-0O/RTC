@@ -26,8 +26,9 @@ When multiple skills match a task, agents must select skills according to this *
 | :--- | :--- | :--- |
 | **Bug Fix** | `Debugging` ➔ `Testing` ➔ `Clean Code` | Stack trace isolation, regression test creation, root-cause repair |
 | **Feature** | `Architecture` ➔ `Clean Code` ➔ `Testing` | Component flow, modular design, complete test coverage |
-| **Performance** | `Profiling` ➔ `React Performance` ➔ `Benchmarking` | Re-render minimization, memory leak checks, bundle chunking |
-| **Security** | `Security Review` ➔ `OWASP` ➔ `Static Analysis` | Input escaping (CSV/formula injection), protocol safety, RLS auditing |
+| **UI / Frontend / Web Platform** | `modern-web-guidance` ➔ `Accessibility` ➔ `RTL / Responsive` | Modern HTML/CSS/DOM APIs, Baseline fallbacks, forms/autofill, CWV, bilingual typography |
+| **Performance** | `Profiling` ➔ `React Performance` ➔ `modern-web-guidance` | Re-render minimization, INP/LCP/CLS, `content-visibility`, bundle chunking |
+| **Security** | `Security Review` ➔ `OWASP` ➔ `Static Analysis` | Input escaping (CSV/formula injection), protocol safety, CSP/headers, RLS auditing |
 | **Refactor** | `SOLID` ➔ `Clean Architecture` ➔ `Testing` | Single responsibility, abstraction extraction, zero regressions |
 | **Supabase / Backend** | `Supabase` ➔ `RLS` ➔ `Security` | Postgres Row Level Security, Edge function AuthZ, client query scoping |
 | **Infrastructure** | `CI/CD` ➔ `GitHub Actions` | `.github/workflows/` automation, build & test job optimization |
