@@ -449,12 +449,14 @@ export async function updateUser(payload: UpdateUserPayload): Promise<void> {
     birth_date: payload.birthDate || null,
   };
 
+  const effectiveAutoDismissal = payload.isAshbal ? false : payload.autoDismissalEnabled;
+
   let { data: profileData, error: profileError } = await supabase
     .from('profiles')
     .update({
       ...baseUpdates,
-      ...(autoDismissalColumnsSupported && payload.autoDismissalEnabled !== undefined
-        ? { auto_dismissal_enabled: payload.autoDismissalEnabled }
+      ...(autoDismissalColumnsSupported && effectiveAutoDismissal !== undefined
+        ? { auto_dismissal_enabled: effectiveAutoDismissal }
         : {}),
     })
     .eq('id', payload.userId)

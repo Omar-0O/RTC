@@ -198,6 +198,7 @@ DECLARE
   v_current_ym TEXT := to_char(v_cairo_now, 'YYYY-MM');
   v_curr_month_start TIMESTAMPTZ := date_trunc('month', v_cairo_now) AT TIME ZONE 'Africa/Cairo';
   v_prev_month_start TIMESTAMPTZ := (date_trunc('month', v_cairo_now) - interval '1 month') AT TIME ZONE 'Africa/Cairo';
+  v_emotional_dismissal_active BOOLEAN := (v_current_ym >= '2027-01');
   v_dismissed_count INTEGER := 0;
 BEGIN
   -- Automatic dismissal check only runs on the 1st day of the month
@@ -255,6 +256,7 @@ BEGIN
         ELSE 4
       END AS required_target,
       CASE
+        WHEN NOT v_emotional_dismissal_active THEN 0
         WHEN lower(COALESCE(p.level::text, '')) IN ('responsible', 'platinum', 'diamond') THEN 20
         WHEN lower(COALESCE(p.level::text, '')) IN ('project_responsible', 'gold') THEN 10
         ELSE 0
@@ -268,6 +270,7 @@ BEGIN
     LEFT JOIN unpaid_fines uf ON uf.volunteer_id = p.id
     WHERE p.is_active = true
       AND p.auto_dismissal_enabled = true
+      AND COALESCE(p.is_ashbal, false) = false
       AND lower(COALESCE(p.email, '')) NOT IN ('medaniparticipations@rtc.org', 'kiosk@rtc.internal')
       AND COALESCE(p.join_date::timestamptz, p.created_at) < v_curr_month_start
       AND NOT EXISTS (
@@ -321,6 +324,31 @@ $$;
 
 GRANT EXECUTE ON FUNCTION public.run_monthly_auto_dismissal(BOOLEAN) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.run_monthly_auto_dismissal(BOOLEAN) TO service_role;
+
+-- 6. Disable automatic dismissal for all Ashbal ("الأشبال") volunteers
+UPDATE public.profiles
+SET auto_dismissal_enabled = false
+WHERE COALESCE(is_ashbal, false) = true
+  AND auto_dismissal_enabled = true;
+
+CREATE OR REPLACE FUNCTION public.disable_auto_dismissal_for_ashbal()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF COALESCE(NEW.is_ashbal, false) = true THEN
+    NEW.auto_dismissal_enabled := false;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_disable_auto_dismissal_for_ashbal ON public.profiles;
+CREATE TRIGGER trg_disable_auto_dismissal_for_ashbal
+  BEFORE INSERT OR UPDATE OF is_ashbal, auto_dismissal_enabled ON public.profiles
+  FOR EACH ROW
+  EXECUTE FUNCTION public.disable_auto_dismissal_for_ashbal();
 
 ANALYZE public.emotional_balance_submissions;
 

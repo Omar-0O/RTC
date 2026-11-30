@@ -114,8 +114,12 @@ describe('Emotional Balance SQL migration', () => {
     expect(sql).toContain('CREATE POLICY "ebs_update"');
     expect(sql).toContain('(SELECT auth.uid())');
     expect(sql).toContain('emotional_approved_counts AS');
+    expect(sql).toContain("v_emotional_dismissal_active BOOLEAN := (v_current_ym >= '2027-01');");
+    expect(sql).toContain('WHEN NOT v_emotional_dismissal_active THEN 0');
     expect(sql).toContain("WHEN lower(COALESCE(p.level::text, '')) IN ('responsible', 'platinum', 'diamond') THEN 20");
     expect(sql).toContain("WHEN lower(COALESCE(p.level::text, '')) IN ('project_responsible', 'gold') THEN 10");
+    expect(sql).toContain('AND COALESCE(p.is_ashbal, false) = false');
+    expect(sql).toContain('disable_auto_dismissal_for_ashbal');
     expect(sql).toContain("'emotional_target_not_met'");
     expect(sql).toContain("'both_targets_not_met'");
     expect(sql).toContain("'emotional_target_and_fine'");
