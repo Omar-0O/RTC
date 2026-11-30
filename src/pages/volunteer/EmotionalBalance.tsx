@@ -57,7 +57,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Command,
   CommandEmpty,
@@ -420,11 +420,6 @@ export default function EmotionalBalance() {
                 <CardTitle className="text-xl">
                   {isRTL ? 'تسجيل مشاركة رصيد عاطفي' : 'Log Emotional Balance'}
                 </CardTitle>
-                <CardDescription className="text-sm">
-                  {isRTL
-                    ? 'سجّل مشاركتك مع زميلك لإضافتها إلى تارجت الشهر'
-                    : 'Log your connection with a teammate toward your monthly target'}
-                </CardDescription>
               </div>
             </div>
           </CardHeader>
@@ -707,11 +702,6 @@ export default function EmotionalBalance() {
                 <CardTitle className="text-xl">
                   {isRTL ? 'سجل مشاركات رصيد عاطفي' : 'Emotional Balance History'}
                 </CardTitle>
-                <CardDescription className="text-sm">
-                  {isRTL
-                    ? 'آخر مشاركات الرصيد العاطفي المسجلة'
-                    : 'Your recently logged Emotional Balance participations'}
-                </CardDescription>
               </div>
             </div>
           </CardHeader>
