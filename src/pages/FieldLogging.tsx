@@ -1498,6 +1498,7 @@ export default function FieldLogging() {
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
+                          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                           if (phone.trim()) {
                             lookupVolunteer();
                           }
@@ -1661,9 +1662,10 @@ export default function FieldLogging() {
                                     setVolunteerSearch(val);
                                     setVisibleVolunteerCount(MAX_VISIBLE_VOLUNTEERS);
                                   }}
-                                  onKeyDown={e => {
+                                  onKeyDown={(e) => {
                                     if (e.key === 'Enter' && isActivityStructureTrigger(volunteerSearch)) {
                                       e.preventDefault();
+                                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                                       setVolunteerSearch('');
                                       setVisibleVolunteerCount(MAX_VISIBLE_VOLUNTEERS);
                                       openStructureTab();

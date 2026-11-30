@@ -759,6 +759,8 @@ export default function QuranManagement() {
                                                     onChange={(e) => setQuickAddValues({ ...quickAddValues, [b.id]: e.target.value })}
                                                     onKeyDown={(e) => {
                                                         if (e.key === 'Enter') {
+                                                            e.preventDefault();
+                                                            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                                                             handleQuickAdd(b.id, b.current_parts);
                                                         }
                                                     }}

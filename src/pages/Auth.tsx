@@ -245,6 +245,7 @@ export default function Auth() {
           <img
             src={logo}
             alt="RTC Logo"
+            fetchPriority="high"
             className="h-48 w-auto mx-auto mb-1 object-contain"
           />
           <h1 className="text-lg font-bold">RTC</h1>
@@ -263,7 +264,13 @@ export default function Auth() {
                 </Label>
                 <Input
                   id="email"
+                  name="email"
                   type="text"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="next"
                   placeholder="user@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -275,7 +282,10 @@ export default function Auth() {
                 <div className="relative">
                   <Input
                     id="password"
+                    name="password"
                     type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
+                    enterKeyHint="done"
                     placeholder="••••••••"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -284,6 +294,12 @@ export default function Auth() {
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
+                    aria-label={
+                      showPassword
+                        ? (isRTL ? 'إخفاء كلمة المرور' : 'Hide password')
+                        : (isRTL ? 'إظهار كلمة المرور' : 'Show password')
+                    }
+                    aria-pressed={showPassword}
                     className="absolute top-1/2 -translate-y-1/2 ltr:right-3 rtl:left-3 text-muted-foreground hover:text-foreground"
                   >
                     {showPassword ? (

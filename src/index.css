@@ -159,7 +159,12 @@
   /* Improve touch scrolling */
   html {
     -webkit-overflow-scrolling: touch;
-    scroll-behavior: smooth;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
   }
 
   /* Prevent zoom on input focus (iOS) - inputs below 16px trigger zoom */

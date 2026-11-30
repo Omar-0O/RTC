@@ -36,8 +36,8 @@ export function AppLayout() {
           <header className="flex h-14 items-center gap-4 border-b bg-card px-4 lg:px-6">
             <SidebarTrigger className="-ml-1" />
             <Separator orientation="vertical" className="h-6" />
-            <Link to="/" className="flex items-center gap-2 transition-transform hover:scale-105 shrink-0">
-              <img src={logo} alt="RTC Logo" className="h-10 w-10 rounded-md object-cover" />
+            <Link to="/" className="flex items-center gap-2 transition-transform hover:scale-105 motion-reduce:hover:scale-100 shrink-0">
+              <img src={logo} alt="RTC Logo" fetchPriority="high" className="h-10 w-10 rounded-md object-cover" />
             </Link>
             <div className="flex-1">
               <h1 className="text-lg font-semibold">
