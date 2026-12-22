@@ -77,6 +77,13 @@ export function AppSidebar() {
     : isRTL
       ? 'تقارير كورسات كل الفروع'
       : 'All Branches Courses Reports';
+  const quranReportsTitle = resolvedBranch
+    ? isRTL
+      ? `تقارير حلقات ${resolvedBranch.name_ar}`
+      : `${resolvedBranch.name} Quran Circles Reports`
+    : isRTL
+      ? 'تقارير حلقات كل الفروع'
+      : 'All Branches Quran Circles Reports';
   const { setTheme } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
@@ -92,6 +99,35 @@ export function AppSidebar() {
   const [isCircleOrganizer, setIsCircleOrganizer] = useState(false);
   const [isEventOrganizer, setIsEventOrganizer] = useState(false);
   const [hasActiveFines, setHasActiveFines] = useState(false);
+  const [leaderCommitteeScope, setLeaderCommitteeScope] = useState<'production_courses' | 'quran' | 'other'>('other');
+
+  useEffect(() => {
+    if (primaryRole !== 'committee_leader' || !profile?.committee_id) {
+      setLeaderCommitteeScope('other');
+      return;
+    }
+    let cancelled = false;
+    const checkLeaderCommittee = async () => {
+      const { data } = await supabase
+        .from('committees')
+        .select('committee_type, name, name_ar')
+        .eq('id', profile.committee_id!)
+        .maybeSingle();
+      if (cancelled || !data) return;
+      const combinedName = `${data.name ?? ''} ${data.name_ar ?? ''}`;
+      if (/qur.?an|قرآن|قران/i.test(combinedName)) {
+        setLeaderCommitteeScope('quran');
+      } else if (data.committee_type === 'production') {
+        setLeaderCommitteeScope('production_courses');
+      } else {
+        setLeaderCommitteeScope('other');
+      }
+    };
+    void checkLeaderCommittee();
+    return () => {
+      cancelled = true;
+    };
+  }, [primaryRole, profile?.committee_id]);
 
   useEffect(() => {
     // Check if user is a circle organizer OR a circle marketer
@@ -202,7 +238,12 @@ export function AppSidebar() {
     { title: t('nav.profile'), url: '/leader/profile', icon: User },
     { title: t('nav.events'), url: '/events', icon: Calendar },
     { title: isRTL ? 'الكورسات' : 'Courses', url: '/courses', icon: Activity },
-    { title: courseReportsTitle, url: '/courses/reports', icon: GraduationCap },
+    ...(leaderCommitteeScope === 'production_courses'
+      ? [{ title: courseReportsTitle, url: '/courses/reports', icon: GraduationCap }]
+      : []),
+    ...(leaderCommitteeScope === 'quran'
+      ? [{ title: quranReportsTitle, url: '/admin/quran-reports', icon: BookOpen }]
+      : []),
     { title: isRTL ? 'المدربين' : 'Trainers', url: '/trainers', icon: UserCheck },
     { title: isRTL ? 'كورساتي' : 'My Courses', url: '/my-courses', icon: GraduationCap },
   ];
@@ -234,6 +275,7 @@ export function AppSidebar() {
     { title: t('nav.recentSubmissions'), url: '/admin/submissions', icon: FileCheck },
 
     { title: isRTL ? 'حلقات القرآن' : 'Quran Circles', url: '/admin/quran-circles', icon: Users },
+    { title: quranReportsTitle, url: '/admin/quran-reports', icon: BookOpen },
     { title: isRTL ? 'إدارة المحفظين' : 'Quran Teachers', url: '/admin/quran-teachers', icon: Users },
     { title: isRTL ? 'إدارة الغرامات' : 'Fines Management', url: '/admin/fines', icon: FileCheck },
     { title: isRTL ? 'المهتمين' : 'Interested', url: '/admin/interested', icon: Heart },
@@ -333,6 +375,7 @@ export function AppSidebar() {
           { title: isRTL ? 'تحت المتابعة' : 'Under Follow-Up', url: '/supervisor/under-follow-up', icon: UserCheck },
 
           { title: isRTL ? 'حلقات القرآن' : 'Quran Circles', url: '/admin/quran-circles', icon: Users },
+          { title: quranReportsTitle, url: '/admin/quran-reports', icon: BookOpen },
           { title: isRTL ? 'إدارة المحفظين' : 'Quran Teachers', url: '/admin/quran-teachers', icon: Users },
           { title: t('leader.members'), url: '/admin/quran/members', icon: Users },
           { title: isRTL ? 'إدارة مشاركات اللجنة' : 'Committee Submissions', url: '/admin/quran/participations', icon: FileCheck },
@@ -374,6 +417,7 @@ export function AppSidebar() {
           { title: isRTL ? 'المدربين' : 'Trainers', url: '/trainers', icon: UserCheck },
           { title: t('nav.events'), url: '/events', icon: Calendar },
           { title: isRTL ? 'حلقات القرآن' : 'Quran Circles', url: '/admin/quran-circles', icon: Users },
+          { title: quranReportsTitle, url: '/admin/quran-reports', icon: BookOpen },
           { title: isRTL ? 'إدارة المحفظين' : 'Quran Teachers', url: '/admin/quran-teachers', icon: Users },
           { title: isRTL ? 'إدارة الغرامات' : 'Fines Management', url: '/admin/fines', icon: FileCheck },
           { title: isRTL ? 'شيت المتابعة' : 'Follow-Up Sheet', url: '/admin/followup', icon: UserCheck },
@@ -403,6 +447,10 @@ export function AppSidebar() {
       {
         feature: 'quran_circles_management',
         item: { title: isRTL ? 'حلقات القرآن' : 'Quran Circles', url: '/admin/quran-circles', icon: Users }
+      },
+      {
+        feature: 'quran_circles_management',
+        item: { title: quranReportsTitle, url: '/admin/quran-reports', icon: BookOpen }
       },
       {
         feature: 'quran_circles_management',

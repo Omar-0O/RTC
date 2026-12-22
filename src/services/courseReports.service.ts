@@ -365,7 +365,32 @@ export function groupByMonth(items: CourseReportItem[]): MonthlyCourseSummary[] 
   return Array.from(map.values()).sort((a, b) => a.monthKey.localeCompare(b.monthKey));
 }
 
-export async function fetchCourseReportsData(branchId?: string | null): Promise<{
+async function fetchAllInChunks<T>(
+  ids: string[],
+  chunkSize: number,
+  fetchPage: (chunk: string[], from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>,
+): Promise<T[]> {
+  const PAGE_SIZE = 1000;
+  const all: T[] = [];
+  for (let i = 0; i < ids.length; i += chunkSize) {
+    const chunk = ids.slice(i, i + chunkSize);
+    let from = 0;
+    while (true) {
+      const { data, error } = await fetchPage(chunk, from, from + PAGE_SIZE - 1);
+      if (error) throw error;
+      const rows = data ?? [];
+      all.push(...rows);
+      if (rows.length < PAGE_SIZE) break;
+      from += PAGE_SIZE;
+    }
+  }
+  return all;
+}
+
+export async function fetchCourseReportsData(
+  branchId?: string | null,
+  committeeId?: string | null,
+): Promise<{
   courses: CourseReportItem[];
   committees: RawCommittee[];
 }> {
@@ -383,6 +408,11 @@ export async function fetchCourseReportsData(branchId?: string | null): Promise<
     committeesQuery = committeesQuery.eq('branch_id', branchId);
   }
 
+  if (committeeId) {
+    coursesQuery = coursesQuery.eq('committee_id', committeeId);
+    committeesQuery = committeesQuery.eq('id', committeeId);
+  }
+
   const [coursesRes, committeesRes] = await Promise.all([coursesQuery, committeesQuery]);
   if (coursesRes.error) throw coursesRes.error;
   if (committeesRes.error) throw committeesRes.error;
@@ -397,42 +427,54 @@ export async function fetchCourseReportsData(branchId?: string | null): Promise<
 
   const courseIds = rawCourses.map((c) => c.id);
 
-  const [lecturesRes, beneficiariesRes, organizersRes, adsRes] = await Promise.all([
-    supabase.from('course_lectures').select('id, course_id, date, status').in('course_id', courseIds),
-    supabase.from('course_beneficiaries').select('id, course_id, certificate_eligible').in('course_id', courseIds),
-    supabase.from('course_organizers').select('course_id, name').in('course_id', courseIds),
-    supabase.from('course_ads').select('course_id, poster_done, content_done').in('course_id', courseIds),
+  const [lectures, beneficiaries, organizers, ads] = await Promise.all([
+    fetchAllInChunks<RawLecture>(courseIds, 150, (chunk, from, to) =>
+      supabase
+        .from('course_lectures')
+        .select('id, course_id, date, status')
+        .in('course_id', chunk)
+        .range(from, to),
+    ),
+    fetchAllInChunks<RawBeneficiary>(courseIds, 150, (chunk, from, to) =>
+      supabase
+        .from('course_beneficiaries')
+        .select('id, course_id, certificate_eligible')
+        .in('course_id', chunk)
+        .range(from, to),
+    ),
+    fetchAllInChunks<RawOrganizer>(courseIds, 150, (chunk, from, to) =>
+      supabase
+        .from('course_organizers')
+        .select('course_id, name')
+        .in('course_id', chunk)
+        .range(from, to),
+    ),
+    fetchAllInChunks<RawAd>(courseIds, 150, (chunk, from, to) =>
+      supabase
+        .from('course_ads')
+        .select('course_id, poster_done, content_done')
+        .in('course_id', chunk)
+        .range(from, to),
+    ),
   ]);
-
-  if (lecturesRes.error) throw lecturesRes.error;
-  if (beneficiariesRes.error) throw beneficiariesRes.error;
-  if (organizersRes.error) throw organizersRes.error;
-  if (adsRes.error) throw adsRes.error;
-
-  const lectures = (lecturesRes.data ?? []) as RawLecture[];
-  const beneficiaries = (beneficiariesRes.data ?? []) as RawBeneficiary[];
-  const organizers = (organizersRes.data ?? []) as RawOrganizer[];
-  const ads = (adsRes.data ?? []) as RawAd[];
 
   const lectureIds = lectures.map((l) => l.id);
   const lectureToCourse = new Map(lectures.map((l) => [l.id, l.course_id]));
 
   const presentByCourse = new Map<string, number>();
   if (lectureIds.length > 0) {
-    const chunkSize = 200;
-    for (let i = 0; i < lectureIds.length; i += chunkSize) {
-      const chunk = lectureIds.slice(i, i + chunkSize);
-      const { data: attData, error: attError } = await supabase
+    const attendanceRows = await fetchAllInChunks<RawAttendance>(lectureIds, 150, (chunk, from, to) =>
+      supabase
         .from('course_attendance')
         .select('lecture_id, status')
         .in('lecture_id', chunk)
-        .eq('status', 'present');
-      if (attError) throw attError;
-      for (const row of (attData ?? []) as RawAttendance[]) {
-        const cId = lectureToCourse.get(row.lecture_id);
-        if (cId) {
-          presentByCourse.set(cId, (presentByCourse.get(cId) ?? 0) + 1);
-        }
+        .eq('status', 'present')
+        .range(from, to),
+    );
+    for (const row of attendanceRows) {
+      const cId = lectureToCourse.get(row.lecture_id);
+      if (cId) {
+        presentByCourse.set(cId, (presentByCourse.get(cId) ?? 0) + 1);
       }
     }
   }

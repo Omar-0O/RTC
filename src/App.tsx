@@ -57,6 +57,7 @@ const QuranManagement = lazy(() => import("./pages/admin/QuranManagement"));
 const BeneficiaryDetails = lazy(() => import("./pages/admin/BeneficiaryDetails"));
 const QuranDashboard = lazy(() => import("./pages/admin/QuranDashboard"));
 const QuranCircles = lazy(() => import("./pages/admin/QuranCircles"));
+const QuranReports = lazy(() => import("./pages/admin/QuranReports"));
 const QuranTeachers = lazy(() => import("./pages/admin/QuranTeachers"));
 const QuranMembers = lazy(() => import("./pages/admin/QuranMembers"));
 const QuranParticipations = lazy(() => import("./pages/admin/QuranParticipations"));
@@ -294,6 +295,7 @@ function AppRoutes() {
         <Route path="/admin/quran/badges" element={<QuranBadges />} />
 
         <Route path="/admin/quran-circles" element={<QuranCircles />} />
+        <Route path="/admin/quran-reports" element={<QuranReports />} />
         <Route path="/marketing/quran-circles" element={<QuranCircles />} />
         <Route path="/admin/quran-teachers" element={<QuranTeachers />} />
         <Route path="/my-quran-circles" element={<MyQuranCircles />} />

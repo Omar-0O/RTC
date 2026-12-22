@@ -49,6 +49,7 @@ import {
 } from '@/components/ui/table';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useBranch } from '@/contexts/BranchContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { BranchFilterSelect } from '@/components/common/BranchFilterSelect';
 import { deduplicateCommitteesByName } from '@/services/committees.service';
 import {
@@ -73,7 +74,18 @@ type QualityAlertFilter = 'none' | 'no_beneficiaries' | 'overdue' | 'no_organize
 export default function CourseReports() {
   const { isRTL, language } = useLanguage();
   const { activeBranch, branches, canViewAllBranches } = useBranch();
+  const { profile, hasRole } = useAuth();
   const ar = (arabic: string, english: string) => (isRTL ? arabic : english);
+
+  const canViewAllCommittees =
+    hasRole('admin') ||
+    hasRole('executive') ||
+    hasRole('branch_admin') ||
+    hasRole('supervisor') ||
+    hasRole('head_production') ||
+    hasRole('head_fourth_year');
+  const isCommitteeScoped = !canViewAllCommittees && hasRole('committee_leader');
+  const scopedCommitteeId = isCommitteeScoped ? (profile?.committee_id ?? null) : null;
 
   const [courses, setCourses] = useState<CourseReportItem[]>([]);
   const [committees, setCommittees] = useState<Array<{ id: string; name: string; name_ar: string }>>([]);
@@ -91,6 +103,12 @@ export default function CourseReports() {
 
   const effectiveBranchId = activeBranch?.id ?? null;
 
+  const scopedCommitteeName = useMemo(() => {
+    if (!isCommitteeScoped || committees.length === 0) return null;
+    const cm = committees[0];
+    return isRTL ? cm.name_ar || cm.name : cm.name || cm.name_ar;
+  }, [isCommitteeScoped, committees, isRTL]);
+
   const pageTitle = useMemo(() => {
     if (!activeBranch && canViewAllBranches) {
       return isRTL ? 'تقارير كورسات كل الفروع' : 'All Branches Courses Reports';
@@ -98,22 +116,32 @@ export default function CourseReports() {
     const defaultBranch = branches.find((b) => b.is_default);
     const branchLabelAr = activeBranch?.name_ar || defaultBranch?.name_ar || 'الفرع';
     const branchLabelEn = activeBranch?.name || defaultBranch?.name || 'Branch';
-    return isRTL ? `تقارير كورسات ${branchLabelAr}` : `${branchLabelEn} Courses Reports`;
-  }, [activeBranch, branches, canViewAllBranches, isRTL]);
+    const base = isRTL ? `تقارير كورسات ${branchLabelAr}` : `${branchLabelEn} Courses Reports`;
+    if (scopedCommitteeName) {
+      return isRTL ? `${base} — لجنة ${scopedCommitteeName}` : `${base} — ${scopedCommitteeName}`;
+    }
+    return base;
+  }, [activeBranch, branches, canViewAllBranches, isRTL, scopedCommitteeName]);
 
   const loadData = useCallback(async () => {
+    if (isCommitteeScoped && !scopedCommitteeId) {
+      setCourses([]);
+      setCommittees([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
-      const res = await fetchCourseReportsData(effectiveBranchId);
+      const res = await fetchCourseReportsData(effectiveBranchId, scopedCommitteeId);
       setCourses(res.courses);
-      setCommittees(effectiveBranchId ? res.committees : deduplicateCommitteesByName(res.committees));
+      setCommittees(effectiveBranchId || scopedCommitteeId ? res.committees : deduplicateCommitteesByName(res.committees));
     } catch (error) {
       console.error('Error loading course reports:', error);
       toast.error(isRTL ? 'فشل تحميل تقارير الكورسات' : 'Failed to load course reports');
     } finally {
       setLoading(false);
     }
-  }, [effectiveBranchId, isRTL]);
+  }, [effectiveBranchId, isCommitteeScoped, scopedCommitteeId, isRTL]);
 
   useEffect(() => {
     void loadData();
@@ -195,6 +223,17 @@ export default function CourseReports() {
         beneficiaryLectures: row.beneficiaryLecturesTotal,
       })),
     [committeeSummaries, isRTL],
+  );
+
+  const trainerChartData = useMemo(
+    () =>
+      trainerSummaries.slice(0, 10).map((row) => ({
+        name: row.trainerName,
+        courses: row.coursesCount,
+        registered: row.registeredTotal,
+        beneficiaryLectures: row.beneficiaryLecturesTotal,
+      })),
+    [trainerSummaries],
   );
 
   const monthlyChartData = useMemo(
@@ -473,68 +512,70 @@ export default function CourseReports() {
       );
 
       // ================================================================
-      // Sheet 3: Committees Summary (ملخص اللجان)
+      // Sheet 3: Committees Summary (ملخص اللجان) — only when viewing multiple committees
       // ================================================================
-      const commHeader = [
-        ar('اللجنة', 'Committee'),
-        ar('إجمالي الكورسات', 'Total Courses'),
-        ar('المكتملة', 'Completed'),
-        ar('غير المكتملة', 'Incomplete'),
-        ar('بدون مستفيدين', 'No Beneficiaries'),
-        ar('المستفيدين', 'Beneficiaries'),
-        ar('مستفيدين × المحاضرات', 'Ben × Lectures'),
-        ar('المحاضرات المكتملة / الإجمالي', 'Done / Total Lectures'),
-        ar('نسبة الإتمام %', 'Completion %'),
-      ];
+      if (!isCommitteeScoped) {
+        const commHeader = [
+          ar('اللجنة', 'Committee'),
+          ar('إجمالي الكورسات', 'Total Courses'),
+          ar('المكتملة', 'Completed'),
+          ar('غير المكتملة', 'Incomplete'),
+          ar('بدون مستفيدين', 'No Beneficiaries'),
+          ar('المستفيدين', 'Beneficiaries'),
+          ar('مستفيدين × المحاضرات', 'Ben × Lectures'),
+          ar('المحاضرات المكتملة / الإجمالي', 'Done / Total Lectures'),
+          ar('نسبة الإتمام %', 'Completion %'),
+        ];
 
-      const commColCount = commHeader.length;
-      const commLastDataRow = 4 + committeeSummaries.length;
+        const commColCount = commHeader.length;
+        const commLastDataRow = 4 + committeeSummaries.length;
 
-      const commSheet = wb.addSheet(ar('ملخص اللجان', 'By Committee'), {
-        colWidths: [26, 16, 14, 15, 16, 15, 22, 22, 15],
-        freezeRow: 4,
-        autofilter: `A4:${colLetter(commColCount)}${commLastDataRow}`,
-        rtl: isRTL,
-      });
+        const commSheet = wb.addSheet(ar('ملخص اللجان', 'By Committee'), {
+          colWidths: [26, 16, 14, 15, 16, 15, 22, 22, 15],
+          freezeRow: 4,
+          autofilter: `A4:${colLetter(commColCount)}${commLastDataRow}`,
+          rtl: isRTL,
+        });
 
-      commSheet.addBanner(1, commColCount, `${pageTitle} — ${ar('ملخص اللجان', 'Committees Breakdown')}`, XlsxStyle.EmeraldBannerTitle, 34);
-      commSheet.addBanner(2, commColCount, subtitle, XlsxStyle.SubtitleBanner, 22);
+        commSheet.addBanner(1, commColCount, `${pageTitle} — ${ar('ملخص اللجان', 'Committees Breakdown')}`, XlsxStyle.EmeraldBannerTitle, 34);
+        commSheet.addBanner(2, commColCount, subtitle, XlsxStyle.SubtitleBanner, 22);
 
-      commSheet.setRowHeight(4, 30);
-      commHeader.forEach((h, idx) => {
-        commSheet.setText(4, idx + 1, h, XlsxStyle.EmeraldHeader);
-      });
+        commSheet.setRowHeight(4, 30);
+        commHeader.forEach((h, idx) => {
+          commSheet.setText(4, idx + 1, h, XlsxStyle.EmeraldHeader);
+        });
 
-      committeeSummaries.forEach((row, idx) => {
-        const r = 5 + idx;
-        const zebra = idx % 2 === 1;
-        const txtR = zebra ? XlsxStyle.TextRightZebra : XlsxStyle.TextRight;
-        const txtC = zebra ? XlsxStyle.TextCenterZebra : XlsxStyle.TextCenter;
-        const intC = zebra ? XlsxStyle.IntCenterZebra : XlsxStyle.IntCenter;
+        committeeSummaries.forEach((row, idx) => {
+          const r = 5 + idx;
+          const zebra = idx % 2 === 1;
+          const txtR = zebra ? XlsxStyle.TextRightZebra : XlsxStyle.TextRight;
+          const txtC = zebra ? XlsxStyle.TextCenterZebra : XlsxStyle.TextCenter;
+          const intC = zebra ? XlsxStyle.IntCenterZebra : XlsxStyle.IntCenter;
 
-        commSheet.setRowHeight(r, 22);
-        commSheet.setText(r, 1, isRTL ? row.committeeNameAr : row.committeeName, txtR);
-        commSheet.setNumber(r, 2, row.coursesCount, intC);
-        commSheet.setNumber(r, 3, row.completedCourses, row.completedCourses > 0 ? XlsxStyle.EmeraldHighlightInt : intC);
-        commSheet.setNumber(r, 4, row.incompleteCourses, row.incompleteCourses > 0 ? XlsxStyle.AmberIntCenter : intC);
-        commSheet.setNumber(r, 5, row.withoutBeneficiaries, row.withoutBeneficiaries > 0 ? XlsxStyle.AmberIntCenter : intC);
-        commSheet.setNumber(r, 6, row.registeredTotal, XlsxStyle.BoldIntCenter);
-        commSheet.setNumber(r, 7, row.beneficiaryLecturesTotal, XlsxStyle.CourseHighlightInt);
-        commSheet.setText(r, 8, `${row.completedLectures} / ${row.totalLectures}`, txtC);
-        commSheet.setText(r, 9, `${row.completionRate}%`, txtC);
-      });
+          commSheet.setRowHeight(r, 22);
+          commSheet.setText(r, 1, isRTL ? row.committeeNameAr : row.committeeName, txtR);
+          commSheet.setNumber(r, 2, row.coursesCount, intC);
+          commSheet.setNumber(r, 3, row.completedCourses, row.completedCourses > 0 ? XlsxStyle.EmeraldHighlightInt : intC);
+          commSheet.setNumber(r, 4, row.incompleteCourses, row.incompleteCourses > 0 ? XlsxStyle.AmberIntCenter : intC);
+          commSheet.setNumber(r, 5, row.withoutBeneficiaries, row.withoutBeneficiaries > 0 ? XlsxStyle.AmberIntCenter : intC);
+          commSheet.setNumber(r, 6, row.registeredTotal, XlsxStyle.BoldIntCenter);
+          commSheet.setNumber(r, 7, row.beneficiaryLecturesTotal, XlsxStyle.CourseHighlightInt);
+          commSheet.setText(r, 8, `${row.completedLectures} / ${row.totalLectures}`, txtC);
+          commSheet.setText(r, 9, `${row.completionRate}%`, txtC);
+        });
 
-      const cTotalRow = commLastDataRow + 1;
-      commSheet.setRowHeight(cTotalRow, 28);
-      commSheet.setText(cTotalRow, 1, ar('الإجمالي الكلي', 'Grand Total'), XlsxStyle.GrandTotalLabel);
-      commSheet.setNumber(cTotalRow, 2, kpis.totalCourses, XlsxStyle.GrandTotalInt);
-      commSheet.setNumber(cTotalRow, 3, kpis.completedCourses, XlsxStyle.GrandTotalInt);
-      commSheet.setNumber(cTotalRow, 4, kpis.incompleteCourses, XlsxStyle.GrandTotalInt);
-      commSheet.setNumber(cTotalRow, 5, kpis.coursesWithoutBeneficiaries, XlsxStyle.GrandTotalInt);
-      commSheet.setNumber(cTotalRow, 6, kpis.totalRegistered, XlsxStyle.GrandTotalInt);
-      commSheet.setNumber(cTotalRow, 7, kpis.totalBeneficiaryLectures, XlsxStyle.GrandTotalInt);
-      commSheet.setText(cTotalRow, 8, `${kpis.completedLectures} / ${kpis.totalLectures}`, XlsxStyle.GrandTotalInt);
-      commSheet.setText(cTotalRow, 9, `${kpis.lectureCompletionRate}%`, XlsxStyle.GrandTotalInt);
+        const cTotalRow = commLastDataRow + 1;
+        commSheet.setRowHeight(cTotalRow, 28);
+        commSheet.setText(cTotalRow, 1, ar('الإجمالي الكلي', 'Grand Total'), XlsxStyle.GrandTotalLabel);
+        commSheet.setNumber(cTotalRow, 2, kpis.totalCourses, XlsxStyle.GrandTotalInt);
+        commSheet.setNumber(cTotalRow, 3, kpis.completedCourses, XlsxStyle.GrandTotalInt);
+        commSheet.setNumber(cTotalRow, 4, kpis.incompleteCourses, XlsxStyle.GrandTotalInt);
+        commSheet.setNumber(cTotalRow, 5, kpis.coursesWithoutBeneficiaries, XlsxStyle.GrandTotalInt);
+        commSheet.setNumber(cTotalRow, 6, kpis.totalRegistered, XlsxStyle.GrandTotalInt);
+        commSheet.setNumber(cTotalRow, 7, kpis.totalBeneficiaryLectures, XlsxStyle.GrandTotalInt);
+        commSheet.setText(cTotalRow, 8, `${kpis.completedLectures} / ${kpis.totalLectures}`, XlsxStyle.GrandTotalInt);
+        commSheet.setText(cTotalRow, 9, `${kpis.lectureCompletionRate}%`, XlsxStyle.GrandTotalInt);
+      }
 
       downloadStyledXlsx(wb, `Courses_Report_${dateStamp}.xlsx`);
       toast.success(ar('تم تصدير تقرير الكورسات المنسّق بنجاح', 'Styled courses report exported successfully'));
@@ -617,19 +658,21 @@ export default function CourseReports() {
               />
             )}
 
-            <Select value={committeeFilter} onValueChange={setCommitteeFilter}>
-              <SelectTrigger className="w-full sm:w-[170px]">
-                <SelectValue placeholder={ar('كل اللجان', 'All Committees')} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{ar('كل اللجان', 'All Committees')}</SelectItem>
-                {committees.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {isRTL ? c.name_ar : c.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {!isCommitteeScoped && (
+              <Select value={committeeFilter} onValueChange={setCommitteeFilter}>
+                <SelectTrigger className="w-full sm:w-[170px]">
+                  <SelectValue placeholder={ar('كل اللجان', 'All Committees')} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{ar('كل اللجان', 'All Committees')}</SelectItem>
+                  {committees.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {isRTL ? c.name_ar : c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
 
             <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusFilter)}>
               <SelectTrigger className="w-full sm:w-[175px]">
@@ -864,15 +907,22 @@ export default function CourseReports() {
               <Card>
                 <CardHeader className="pb-2">
                   <CardTitle className="text-base">
-                    {ar('مستفيدي المحاضرات حسب اللجنة', 'Beneficiary-Lectures by Committee')}
+                    {isCommitteeScoped
+                      ? ar('أداء المدربين في اللجنة', 'Committee Trainers Performance')
+                      : ar('مستفيدي المحاضرات حسب اللجنة', 'Beneficiary-Lectures by Committee')}
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    {ar('مقارنة عدد المستفيدين ومستفيدي المحاضرات لكل لجنة', 'Beneficiaries vs beneficiary-lectures per committee')}
+                    {isCommitteeScoped
+                      ? ar('مقارنة عدد المستفيدين ومستفيدي المحاضرات لكل مدرب', 'Beneficiaries vs beneficiary-lectures per trainer')
+                      : ar('مقارنة عدد المستفيدين ومستفيدي المحاضرات لكل لجنة', 'Beneficiaries vs beneficiary-lectures per committee')}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="h-[260px]">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={committeeChartData} margin={{ top: 8, right: 12, left: 0, bottom: 24 }}>
+                    <BarChart
+                      data={isCommitteeScoped ? trainerChartData : committeeChartData}
+                      margin={{ top: 8, right: 12, left: 0, bottom: 24 }}
+                    >
                       <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
                       <XAxis dataKey="name" tick={{ fontSize: 11 }} interval={0} angle={-15} textAnchor="end" />
                       <YAxis tick={{ fontSize: 11 }} />
@@ -937,9 +987,11 @@ export default function CourseReports() {
               <TabsTrigger value="courses">
                 {ar(`تفاصيل الكورسات (${filteredCourses.length})`, `Courses (${filteredCourses.length})`)}
               </TabsTrigger>
-              <TabsTrigger value="committees">
-                {ar(`حسب اللجنة (${committeeSummaries.length})`, `By Committee (${committeeSummaries.length})`)}
-              </TabsTrigger>
+              {!isCommitteeScoped && (
+                <TabsTrigger value="committees">
+                  {ar(`حسب اللجنة (${committeeSummaries.length})`, `By Committee (${committeeSummaries.length})`)}
+                </TabsTrigger>
+              )}
               <TabsTrigger value="trainers">
                 {ar(`المدربين والقاعات (${trainerSummaries.length})`, `Trainers & Rooms (${trainerSummaries.length})`)}
               </TabsTrigger>
