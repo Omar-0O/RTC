@@ -1,9 +1,20 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3'
-
-const corsHeaders = {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-}
+import {
+    assertCanAssignRole,
+    assertCanCreateUsers,
+    assertDelegatedRequesterHasBranch,
+    assertJsonRequest,
+    corsHeaders,
+    createAdminClient,
+    getErrorMessage,
+    getErrorStatus,
+    getRequesterContext,
+    httpError,
+    isGlobalAdmin,
+    json,
+    normalizeRole,
+    type AppRole,
+} from '../_shared/authz.ts'
+import { BranchEmailError, buildBranchEmail } from '../_shared/branchEmail.ts'
 
 interface CreateUserBody {
     email: string;
@@ -11,7 +22,7 @@ interface CreateUserBody {
     fullName?: string;
     fullNameAr?: string;
     role?: string;
-    committeeId?: string;
+    committeeId?: string | null;
     branchId?: string | null;
     phone?: string;
     level?: string;
@@ -22,20 +33,22 @@ interface CreateUserBody {
     isAshbal?: boolean;
 }
 
+const BRANCH_ROLE_MANAGERS = new Set<AppRole>([
+    'branch_admin',
+    'head_hr',
+    'hr',
+    'supervisor',
+])
+
 Deno.serve(async (req: Request) => {
-    // Handle CORS preflight requests
     if (req.method === 'OPTIONS') {
         return new Response('ok', { headers: corsHeaders })
     }
 
     try {
-        // validate content type
-        const contentType = req.headers.get('content-type') || ''
-        if (!contentType.includes('application/json')) {
-            throw new Error('Content-Type must be application/json')
-        }
+        assertJsonRequest(req)
 
-        let body: CreateUserBody;
+        let body: CreateUserBody
         try {
             body = await req.json() as CreateUserBody
         } catch (cause) {
@@ -56,104 +69,148 @@ Deno.serve(async (req: Request) => {
             birthDate,
             attendedMiniCamp,
             attendedCamp,
-            isAshbal
-        } = body;
+            isAshbal,
+        } = body
 
-        const supabaseUrl = Deno.env.get('SUPABASE_URL')
-        const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
-
-        if (!supabaseUrl || !serviceRoleKey) {
-            throw new Error('Missing Supabase environment variables')
+        if (!email?.trim()) {
+            throw httpError('Email is required', 400)
         }
 
-        // Check if requester is admin or head_hr
-        const authHeader = req.headers.get('Authorization')
-        if (!authHeader) {
-            throw new Error('Missing Authorization header')
+        const supabaseAdmin = createAdminClient()
+        const requester = await getRequesterContext(req, supabaseAdmin)
+
+        assertCanCreateUsers(requester)
+        assertDelegatedRequesterHasBranch(requester)
+
+        const targetRole = normalizeRole(role)
+        assertCanAssignRole(requester, targetRole)
+
+        const requesterIsGlobal = isGlobalAdmin(requester.roles)
+        const requesterIsBranchManager = requester.roles.some((r) => BRANCH_ROLE_MANAGERS.has(r))
+
+        if (
+            isAshbal &&
+            !requesterIsGlobal &&
+            !requesterIsBranchManager &&
+            targetRole !== 'volunteer'
+        ) {
+            throw httpError('Forbidden: ashbal managers can only create volunteer accounts', 403)
         }
 
-        // Create admin client with service role key (no user context needed for admin operations)
-        const supabaseAdmin = createClient(
-            supabaseUrl,
-            serviceRoleKey,
-            {
-                auth: {
-                    autoRefreshToken: false,
-                    persistSession: false
+        const requestedBranchId = branchId?.trim() || null
+        let resolvedBranchId: string | null = null
+
+        if (requesterIsGlobal) {
+            resolvedBranchId = requestedBranchId || requester.branchId
+            if (requestedBranchId) {
+                const { data: branchRow, error: branchError } = await supabaseAdmin
+                    .from('branches')
+                    .select('id')
+                    .eq('id', requestedBranchId)
+                    .maybeSingle()
+
+                if (branchError) {
+                    throw httpError(`Database error verifying branch: ${branchError.message}`, 500)
+                }
+                if (!branchRow) {
+                    throw httpError('Invalid branchId: branch not found', 400)
                 }
             }
-        )
-
-        // Verify the requester's token
-        const token = authHeader.replace('Bearer ', '')
-        const { data: { user: requester }, error: requesterError } = await supabaseAdmin.auth.getUser(token)
-
-        if (requesterError || !requester) {
-            console.error('User check failed:', requesterError?.message || 'No user returned')
-            throw new Error(`Unauthorized (User Check): ${requesterError?.message || 'Auth session missing!'}`)
+        } else {
+            if (requestedBranchId && requestedBranchId !== requester.branchId) {
+                throw httpError('Forbidden: cannot create user outside your branch scope', 403)
+            }
+            resolvedBranchId = requester.branchId
         }
 
-        const { data: requesterRoles, error: roleError } = await supabaseAdmin
-            .from('user_roles')
-            .select('role')
-            .eq('user_id', requester.id)
+        const normalizedCommitteeId =
+            !committeeId || committeeId === 'general' ? null : committeeId.trim()
 
-        if (roleError) {
-            throw new Error(`Database error verifying role: ${roleError.message}`)
+        if (!resolvedBranchId) {
+            throw httpError('Branch is required to create a user', 400)
         }
 
-        const ALLOWED_ROLES = ['admin', 'executive', 'branch_admin', 'supervisor', 'head_hr', 'hr', 'head_quran', 'head_ashbal', 'committee_leader'];
-        const roles = requesterRoles?.map((r: { role: string }) => r.role) || [];
-        const isAuthorized = roles.some((r: string) => ALLOWED_ROLES.includes(r));
+        const { data: tagRow, error: tagError } = await supabaseAdmin
+            .from('branches')
+            .select('email_tag')
+            .eq('id', resolvedBranchId)
+            .maybeSingle()
 
-        if (!isAuthorized) {
-            console.log(`User ${requester.id} attempted to create user but has roles: ${roles.join(', ')}`);
-            throw new Error(`Unauthorized: Management role required.`);
+        if (tagError) {
+            throw httpError(`Database error verifying branch email tag: ${tagError.message}`, 500)
         }
 
-        // Create the user with email confirmed
+        let finalEmail: string
+        try {
+            finalEmail = buildBranchEmail(email, tagRow?.email_tag)
+        } catch (emailErr) {
+            if (emailErr instanceof BranchEmailError) {
+                throw httpError(emailErr.message, emailErr.status)
+            }
+            throw emailErr
+        }
+
+        if (normalizedCommitteeId) {
+            const { data: committeeRow, error: committeeError } = await supabaseAdmin
+                .from('committees')
+                .select('id, branch_id')
+                .eq('id', normalizedCommitteeId)
+                .maybeSingle()
+
+            if (committeeError) {
+                throw httpError(`Database error verifying committee: ${committeeError.message}`, 500)
+            }
+            if (!committeeRow) {
+                throw httpError('Invalid committeeId: committee not found', 400)
+            }
+            if (resolvedBranchId && committeeRow.branch_id !== resolvedBranchId) {
+                throw httpError('Forbidden: committee does not belong to target branch', 403)
+            }
+        }
+
         const { data: userData, error: createError } = await supabaseAdmin.auth.admin.createUser({
-            email,
+            email: finalEmail,
             password,
             email_confirm: true,
             user_metadata: {
-                full_name: fullName
-            }
+                full_name: fullName,
+            },
         })
 
         if (createError) throw createError
 
-        // Insert/Update user role
         try {
             const { error: insertRoleError } = await supabaseAdmin
                 .from('user_roles')
-                .upsert({
-                    user_id: userData.user.id,
-                    role: role || 'volunteer'
-                }, { onConflict: 'user_id' })
+                .upsert(
+                    {
+                        user_id: userData.user.id,
+                        role: targetRole,
+                    },
+                    { onConflict: 'user_id' },
+                )
 
             if (insertRoleError) console.warn('Role upsert warning:', insertRoleError.message)
         } catch (roleErr) {
             console.error('Role upsert exception:', roleErr)
         }
 
-        // Update profile
         try {
-            const resolvedLevel = level || 'under_follow_up';
+            const resolvedLevel = level || 'under_follow_up'
             const { error: profileError } = await supabaseAdmin
                 .from('profiles')
                 .update({
                     full_name: fullName,
                     full_name_ar: fullNameAr,
-                    committee_id: (committeeId === 'general' ? null : committeeId) || null,
-                    branch_id: branchId || undefined,
+                    committee_id: normalizedCommitteeId,
+                    branch_id: resolvedBranchId || undefined,
                     phone: phone || null,
                     level: resolvedLevel,
                     join_date: joinDate || undefined,
                     birth_date: birthDate || null,
                     attended_mini_camp: resolvedLevel === 'under_follow_up' ? (attendedMiniCamp ?? false) : null,
                     attended_camp: resolvedLevel === 'project_responsible' ? (attendedCamp ?? false) : null,
-                    is_ashbal: isAshbal || false
+                    is_ashbal: Boolean(isAshbal),
                 })
                 .eq('id', userData.user.id)
 
@@ -162,35 +219,10 @@ Deno.serve(async (req: Request) => {
             console.error('Profile update exception:', profileErr)
         }
 
-        return new Response(
-            JSON.stringify({ success: true, user: userData.user }),
-            {
-                headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-                status: 200
-            }
-        )
-
-    } catch (error) {
-        let errorMessage = 'Unknown error';
-        if (error instanceof Error) {
-            errorMessage = error.message;
-        } else if (typeof error === 'object' && error !== null) {
-            const errObj = error as { message?: string; error_description?: string; error?: string };
-            errorMessage = errObj.message || errObj.error_description || errObj.error || JSON.stringify(error);
-        } else if (typeof error === 'string') {
-            errorMessage = error;
-        }
-
+        return json({ success: true, user: userData.user })
+    } catch (error: unknown) {
+        const errorMessage = getErrorMessage(error)
         console.error('Error in create-user:', errorMessage)
-
-        const statusCode = errorMessage.includes('Unauthorized') ? 401 : 400;
-
-        return new Response(
-            JSON.stringify({ error: errorMessage, success: false }),
-            {
-                headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-                status: statusCode
-            }
-        )
+        return json({ error: errorMessage, success: false }, getErrorStatus(error))
     }
 })

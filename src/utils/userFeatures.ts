@@ -44,6 +44,7 @@ export const GROUP_SUBMISSION_LEADER_ROLES: readonly string[] = [
 export const getRoleDefaultFeatures = (role: UserRole): string[] => {
   switch (role) {
     case 'admin':
+    case 'executive':
     case 'branch_admin':
       return [
         'courses_management',

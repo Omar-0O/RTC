@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from './AuthContext';
 import { invalidateBranchCache } from '@/services/branchGuard';
@@ -10,6 +11,9 @@ export interface Branch {
   name_ar: string;
   is_default: boolean;
   code?: string;
+  email_tag?: string;
+  is_active?: boolean;
+  auto_dismissal_enabled?: boolean;
 }
 
 interface BranchContextType {
@@ -34,6 +38,7 @@ const ALL_BRANCH_ROLES: readonly UserRole[] = ['admin', 'executive'];
 
 export const BranchProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, profile, primaryRole } = useAuth();
+  const queryClient = useQueryClient();
   const [branches, setBranches] = useState<Branch[]>([]);
   const [activeBranch, setActiveBranchState] = useState<Branch | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -51,7 +56,8 @@ export const BranchProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setIsLoading(true);
       const { data, error } = await supabase
         .from('branches')
-        .select('id, name, name_ar, is_default, code');
+        .select('id, name, name_ar, is_default, code, email_tag, is_active, auto_dismissal_enabled')
+        .order('created_at', { ascending: true });
 
       if (error) throw error;
       
@@ -110,8 +116,9 @@ export const BranchProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
     setActiveBranchState(branch);
     invalidateBranchCache();
+    void queryClient.invalidateQueries();
     window.dispatchEvent(new Event('branch-changed'));
-  }, [canViewAllBranches]);
+  }, [canViewAllBranches, queryClient]);
 
   const contextValue = useMemo(() => ({
     branches,

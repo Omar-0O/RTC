@@ -49,6 +49,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useBranch } from '@/contexts/BranchContext';
+import { BranchFilterSelect } from '@/components/common/BranchFilterSelect';
 
 import { MultiSelect } from '@/components/ui/multi-select';
 
@@ -103,23 +104,48 @@ export default function ActivityManagement() {
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
+      let activitiesQuery = supabase
+        .from('activity_types')
+        .select('*, activity_type_committees(committee_id)')
+        .order('created_at', { ascending: false });
+      let committeesQuery = supabase
+        .from('committees')
+        .select('id, name, name_ar')
+        .order('name');
+
+      if (activeBranch?.id) {
+        activitiesQuery = activitiesQuery.eq('branch_id', activeBranch.id);
+        committeesQuery = committeesQuery.eq('branch_id', activeBranch.id);
+      }
+
       const [activitiesRes, committeesRes] = await Promise.all([
-        supabase.from('activity_types').select('*, activity_type_committees(committee_id)').order('created_at', { ascending: false }),
-        supabase.from('committees').select('id, name, name_ar').order('name'),
+        activitiesQuery,
+        committeesQuery,
       ]);
 
       if (activitiesRes.error) throw activitiesRes.error;
       if (committeesRes.error) throw committeesRes.error;
 
       setActivities(activitiesRes.data as unknown as ActivityType[] || []);
-      setCommittees(committeesRes.data || []);
+      const rawCommittees = committeesRes.data || [];
+      if (activeBranch?.id) {
+        setCommittees(rawCommittees);
+      } else {
+        const seen = new Set<string>();
+        setCommittees(rawCommittees.filter((c) => {
+          const key = (c.name || c.name_ar || '').trim().toLowerCase();
+          if (!key || seen.has(key)) return !key;
+          seen.add(key);
+          return true;
+        }));
+      }
     } catch (error: unknown) {
       toast.error(isRTL ? 'فشل في تحميل البيانات' : 'Failed to fetch data');
       console.error(error);
     } finally {
       setLoading(false);
     }
-  }, [isRTL]);
+  }, [activeBranch?.id, isRTL]);
 
   useEffect(() => {
     fetchData();
@@ -488,6 +514,7 @@ export default function ActivityManagement() {
                 className="pl-9"
               />
             </div>
+            <BranchFilterSelect className="w-full sm:w-[190px]" />
             <Select value={committeeFilter} onValueChange={setCommitteeFilter}>
               <SelectTrigger className="w-full sm:w-[200px]">
                 <SelectValue placeholder={isRTL ? 'فلترة حسب اللجنة' : 'Filter by committee'} />

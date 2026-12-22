@@ -366,7 +366,7 @@ export function EditAshbalDialog({ user, open, onOpenChange, onSuccess }: EditAs
                 <Select
                   value={formLevel}
                   onValueChange={(value) => setFormLevel(value as VolunteerLevel)}
-                  disabled={!['admin', 'head_ashbal'].includes(primaryRole)}
+                  disabled={!['admin', 'executive', 'head_ashbal'].includes(primaryRole)}
                 >
                   <SelectTrigger>
                     <SelectValue placeholder={t('users.level')} />
@@ -383,7 +383,7 @@ export function EditAshbalDialog({ user, open, onOpenChange, onSuccess }: EditAs
                 <Select
                   value={formAshbalStatus}
                   onValueChange={(value) => setFormAshbalStatus(value)}
-                  disabled={!['admin', 'head_ashbal'].includes(primaryRole)}
+                  disabled={!['admin', 'executive', 'head_ashbal'].includes(primaryRole)}
                 >
                   <SelectTrigger id="edit-ashbal-status">
                     <SelectValue placeholder={language === 'ar' ? 'حالة التارجت' : 'Target Status'} />

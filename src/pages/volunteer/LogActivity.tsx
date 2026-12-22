@@ -130,7 +130,7 @@ export default function LogActivity() {
   const [guestPhone, setGuestPhone] = useState('');
 
 
-  const isLeader = ['committee_leader', 'head_hr', 'admin', 'supervisor', 'head_caravans', 'head_events', 'head_ethics', 'head_quran', 'head_ashbal', 'head_marketing', 'head_production', 'head_fourth_year', 'hr', 'head_media'].includes(primaryRole);
+  const isLeader = ['committee_leader', 'head_hr', 'admin', 'executive', 'branch_admin', 'supervisor', 'head_caravans', 'head_events', 'head_ethics', 'head_quran', 'head_ashbal', 'head_marketing', 'head_production', 'head_fourth_year', 'hr', 'head_media'].includes(primaryRole);
   const canGroupSubmit = canSubmitGroupActivity(primaryRole, features);
 
   const fetchVolunteers = useCallback(async () => {
@@ -163,12 +163,19 @@ export default function LogActivity() {
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
+      let committeesQuery = supabase.from('committees').select('id, name, name_ar').order('name');
+      let activitiesQuery = supabase
+        .from('activity_types')
+        .select('id, name, name_ar, description, description_ar, points, points_with_vest, points_without_vest, mode, committee_id, created_at')
+        .order('name');
+      if (profile?.branch_id) {
+        committeesQuery = committeesQuery.eq('branch_id', profile.branch_id);
+        activitiesQuery = activitiesQuery.eq('branch_id', profile.branch_id);
+      }
+
       const [committeesRes, activitiesRes, activityCommitteesRes, submissionsRes] = await Promise.all([
-        supabase.from('committees').select('id, name, name_ar').order('name'),
-        supabase
-          .from('activity_types')
-          .select('id, name, name_ar, description, description_ar, points, points_with_vest, points_without_vest, mode, committee_id, created_at')
-          .order('name'),
+        committeesQuery,
+        activitiesQuery,
         supabase.from('activity_type_committees').select('activity_type_id, committee_id'),
         user?.id
           ? supabase
@@ -228,7 +235,7 @@ export default function LogActivity() {
     } finally {
       setLoading(false);
     }
-  }, [user?.id, isRTL, profile?.committee_id]);
+  }, [user?.id, isRTL, profile?.branch_id, profile?.committee_id]);
 
   useEffect(() => {
     fetchData();

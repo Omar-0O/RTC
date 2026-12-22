@@ -2,6 +2,7 @@ import { Search } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { BranchFilterSelect } from '@/components/common/BranchFilterSelect';
 import type { Committee } from '@/hooks/useUsers';
 
 interface UserFiltersProps {
@@ -45,6 +46,7 @@ export function UserFilters({
               className="ltr:pl-9 rtl:pr-9"
             />
           </div>
+          <BranchFilterSelect />
           <Select value={level} onValueChange={onLevelChange}>
             <SelectTrigger className="w-full sm:w-[180px]">
               <SelectValue />

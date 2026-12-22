@@ -88,6 +88,7 @@ interface VolunteerProfile {
   full_name_ar: string | null;
   avatar_url: string | null;
   committee_id: string | null;
+  branch_id: string | null;
   total_points: number;
 }
 
@@ -122,13 +123,13 @@ export default function VolunteerPortal() {
         await Promise.all([
           supabase
             .from('profiles')
-            .select('id, full_name, full_name_ar, avatar_url, committee_id, total_points')
+            .select('id, full_name, full_name_ar, avatar_url, committee_id, branch_id, total_points')
             .eq('id', volunteerId)
             .maybeSingle(),
-          supabase.from('committees').select('id, name, name_ar').order('name'),
+          supabase.from('committees').select('id, name, name_ar, branch_id').order('name'),
           supabase
             .from('activity_types')
-            .select('id, name, name_ar, description, description_ar, points, points_with_vest, points_without_vest, mode')
+            .select('id, name, name_ar, description, description_ar, points, points_with_vest, points_without_vest, mode, branch_id')
             .order('name'),
           supabase.from('activity_type_committees').select('activity_type_id, committee_id'),
           supabase
@@ -152,7 +153,12 @@ export default function VolunteerPortal() {
       setVolunteer(profile);
       if (profile.committee_id) setCommitteeId(profile.committee_id);
 
-      if (committeesRes.data) setCommittees(committeesRes.data);
+      if (committeesRes.data) {
+        const scopedCommittees = profile.branch_id
+          ? committeesRes.data.filter((c) => c.branch_id === profile.branch_id)
+          : committeesRes.data;
+        setCommittees(scopedCommittees);
+      }
 
       const activityCommitteeMap = new Map<string, string[]>();
       if (activityCommitteesRes.data) {
@@ -165,8 +171,11 @@ export default function VolunteerPortal() {
       }
 
       if (activitiesRes.data) {
+        const scopedActivities = profile.branch_id
+          ? activitiesRes.data.filter((a) => !a.branch_id || a.branch_id === profile.branch_id)
+          : activitiesRes.data;
         setActivityTypes(
-          activitiesRes.data.map((a) => ({
+          scopedActivities.map((a) => ({
             ...a,
             committee_ids: activityCommitteeMap.get(a.id) || [],
           }))
@@ -229,6 +238,7 @@ export default function VolunteerPortal() {
         volunteer_id: volunteerId,
         activity_type_id: activityId,
         committee_id: committeeId,
+        branch_id: volunteer.branch_id || undefined,
         description: description.trim(),
         location,
         wore_vest: location === 'branch' ? woreVest : false,

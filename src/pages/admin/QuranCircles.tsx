@@ -164,8 +164,8 @@ export default function QuranCircles() {
     const { activeBranch } = useBranch();
     const navigate = useNavigate();
     const { hasRole } = useAuth();
-    const canManageOrganizers = hasRole('admin') || hasRole('head_quran');
-    const canManageAds = hasRole('admin') || hasRole('head_quran') || hasRole('head_marketing');
+    const canManageOrganizers = hasRole('admin') || hasRole('executive') || hasRole('head_quran');
+    const canManageAds = hasRole('admin') || hasRole('executive') || hasRole('head_quran') || hasRole('head_marketing');
 
     const [circles, setCircles] = useState<QuranCircle[]>([]);
     const [loading, setLoading] = useState(true);

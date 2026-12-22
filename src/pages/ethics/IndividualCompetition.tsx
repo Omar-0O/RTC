@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useBranch } from '@/contexts/BranchContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -63,8 +64,11 @@ const formatNullableDate = (date: string | null) => (
 
 export default function IndividualCompetition() {
     const { user } = useAuth();
+    const { activeBranch, canViewAllBranches, userBranchId } = useBranch();
     const { t, isRTL } = useLanguage();
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const branchFilter = canViewAllBranches ? (activeBranch?.id ?? null) : null;
+    const writeBranchId = activeBranch?.id || userBranchId || undefined;
 
     const [participants, setParticipants] = useState<Participant[]>([]);
     const [loading, setLoading] = useState(true);
@@ -98,12 +102,14 @@ export default function IndividualCompetition() {
 
     const fetchAvailableMonths = useCallback(async () => {
         try {
-            // Get distinct months from participants
+            let participantsQuery = supabase
+                .from('competition_participants')
+                .select('month_year')
+                .not('month_year', 'is', null);
+            if (branchFilter) participantsQuery = participantsQuery.eq('branch_id', branchFilter);
+
             const [participantsResult, entriesResult] = await Promise.all([
-                supabase
-                    .from('competition_participants')
-                    .select('month_year')
-                    .not('month_year', 'is', null),
+                participantsQuery,
                 supabase
                     .from('competition_entries')
                     .select('month_year')
@@ -136,22 +142,22 @@ export default function IndividualCompetition() {
         } catch (error) {
             console.error('Error fetching available months:', error);
         }
-    }, []);
+    }, [branchFilter]);
 
     const fetchParticipants = useCallback(async (month: string = getCurrentMonthYear()) => {
         setLoading(true);
         try {
-            // Step 1: Fetch all participants for the selected month (Query 1)
-            const { data: participantsData, error: participantsError } = await supabase
+            let participantsQuery = supabase
                 .from('competition_participants')
                 .select('id, name, phone, image_url')
                 .eq('month_year', month)
                 .order('created_at', { ascending: false });
+            if (branchFilter) participantsQuery = participantsQuery.eq('branch_id', branchFilter);
+
+            const { data: participantsData, error: participantsError } = await participantsQuery;
 
             if (participantsError) throw participantsError;
 
-            // Step 2: Fetch ALL entries for the selected month in a single query (Query 2)
-            // This avoids the N+1 problem by replacing O(N) queries with just 1.
             const { data: entriesData, error: entriesError } = await supabase
                 .from('competition_entries')
                 .select('participant_id')
@@ -192,7 +198,7 @@ export default function IndividualCompetition() {
         } finally {
             setLoading(false);
         }
-    }, [isRTL]);
+    }, [branchFilter, isRTL]);
 
     useEffect(() => {
         fetchAvailableMonths();
@@ -375,7 +381,8 @@ export default function IndividualCompetition() {
                     phone: formData.phone.trim() || null,
                     image_url: imageUrl,
                     created_by: user?.id,
-                    month_year: getCurrentMonthYear()
+                    month_year: getCurrentMonthYear(),
+                    branch_id: writeBranchId,
                 })
                 .select('id')
                 .single();

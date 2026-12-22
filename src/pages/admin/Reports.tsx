@@ -27,6 +27,7 @@ import {
   Legend
 } from 'recharts';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { useBranch } from '@/contexts/BranchContext';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { format, subMonths, startOfMonth, endOfMonth, startOfWeek, endOfWeek, startOfQuarter, endOfQuarter, startOfYear, endOfYear, getDaysInMonth } from 'date-fns';
@@ -269,6 +270,8 @@ interface Trainer {
 
 export default function Reports() {
   const { t, language, isRTL } = useLanguage();
+  const { activeBranch, canViewAllBranches } = useBranch();
+  const branchFilter = canViewAllBranches ? (activeBranch?.id ?? null) : null;
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('reports');
   const [dateRange, setDateRange] = useState('month');
@@ -320,20 +323,28 @@ export default function Reports() {
     return ids;
   }, [profiles]);
 
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     setIsLoading(true);
     try {
+      let profilesQuery = supabase.from('profiles').select(REPORT_PROFILE_COLUMNS).neq('full_name', 'RTC Admin');
+      let committeesQuery = supabase.from('committees').select(REPORT_COMMITTEE_COLUMNS);
+      let activityTypesQuery = supabase.from('activity_types').select(REPORT_ACTIVITY_TYPE_COLUMNS);
+      let trainersQuery = supabase.from('trainers').select(REPORT_TRAINER_COLUMNS);
+
+      if (branchFilter) {
+        profilesQuery = profilesQuery.eq('branch_id', branchFilter);
+        committeesQuery = committeesQuery.eq('branch_id', branchFilter);
+        activityTypesQuery = activityTypesQuery.eq('branch_id', branchFilter);
+        trainersQuery = trainersQuery.eq('branch_id', branchFilter);
+      }
+
       const [profilesRes, committeesRes, submissionsRes, activityTypesRes, userRolesRes, trainersRes] = await Promise.all([
-        supabase.from('profiles').select(REPORT_PROFILE_COLUMNS).neq('full_name', 'RTC Admin'),
-        supabase.from('committees').select(REPORT_COMMITTEE_COLUMNS),
-        fetchAllReportActivitySubmissions(),
-        supabase.from('activity_types').select(REPORT_ACTIVITY_TYPE_COLUMNS),
+        profilesQuery,
+        committeesQuery,
+        fetchAllReportActivitySubmissions(1000, branchFilter),
+        activityTypesQuery,
         supabase.from('user_roles').select(REPORT_USER_ROLE_COLUMNS),
-        supabase.from('trainers').select(REPORT_TRAINER_COLUMNS),
+        trainersQuery,
       ]);
 
       if (profilesRes.error) throw profilesRes.error;
@@ -373,7 +384,7 @@ export default function Reports() {
             activities_count: submissionCounts.get(profile.id) || 0,
             roles: userRoles
           };
-        }).filter(p => !p.roles?.includes('admin'));
+        }).filter(p => !p.roles?.includes('admin') && !p.roles?.includes('executive'));
         setProfiles(enrichedProfiles);
       }
 
@@ -386,7 +397,11 @@ export default function Reports() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [branchFilter]);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
   // Get date range based on selection
   const getDateRange = useCallback(() => {
@@ -428,6 +443,8 @@ export default function Reports() {
   const getRoleName = (role: string): string => {
     const roleMap: Record<string, string> = {
       'admin': 'مدير',
+      'executive': 'المدير الفني',
+      'branch_admin': 'أدمن الفرع',
       'supervisor': 'مشرف',
       'committee_leader': 'قائد لجنة',
       'volunteer': 'متطوع',

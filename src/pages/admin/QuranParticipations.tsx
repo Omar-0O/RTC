@@ -1,43 +1,48 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useBranch } from '@/contexts/BranchContext';
 import { supabase } from '@/integrations/supabase/client';
 import { Loader2 } from 'lucide-react';
 import CommitteeLeaderDashboard from '@/pages/leader/Dashboard';
 
 export default function QuranParticipations() {
     const { profile } = useAuth();
+    const { activeBranch, canViewAllBranches, userBranchId } = useBranch();
     const [quranCommitteeIds, setQuranCommitteeIds] = useState<string[]>([]);
     const [loading, setLoading] = useState(true);
 
+    const branchFilter = canViewAllBranches ? (activeBranch?.id ?? null) : (userBranchId || profile?.branch_id || null);
+
     useEffect(() => {
         const fetchQuranCommitteeIds = async () => {
+            setLoading(true);
             try {
-                // Search for ALL Quran committee variations to handle duplicates/legacy data
-                const { data } = await supabase
+                let query = supabase
                     .from('committees')
                     .select('id')
                     .or('name.ilike.%Quran%,name.ilike.%Ahl al-Quran%,name_ar.ilike.%قرآن%,name_ar.ilike.%أهل القرآن%');
 
+                if (branchFilter) {
+                    query = query.eq('branch_id', branchFilter);
+                }
+
+                const { data } = await query;
+
                 if (data && data.length > 0) {
                     setQuranCommitteeIds(data.map(c => c.id));
                 } else {
-                    // Fallback to profile committee if search fails
-                    if (profile?.committee_id) {
-                        setQuranCommitteeIds([profile.committee_id]);
-                    }
+                    setQuranCommitteeIds(!canViewAllBranches && profile?.committee_id ? [profile.committee_id] : []);
                 }
             } catch (error) {
                 console.error('Error fetching Quran committee IDs:', error);
-                if (profile?.committee_id) {
-                    setQuranCommitteeIds([profile.committee_id]);
-                }
+                setQuranCommitteeIds(!canViewAllBranches && profile?.committee_id ? [profile.committee_id] : []);
             } finally {
                 setLoading(false);
             }
         };
 
         fetchQuranCommitteeIds();
-    }, [profile?.committee_id]);
+    }, [branchFilter, canViewAllBranches, profile?.committee_id]);
 
     if (loading) {
         return (

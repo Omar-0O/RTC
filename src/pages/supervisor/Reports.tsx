@@ -286,6 +286,8 @@ export default function Reports() {
   const getRoleName = (role: string): string => {
     const roleMap: Record<string, string> = {
       'admin': 'مدير',
+      'executive': 'المدير الفني',
+      'branch_admin': 'أدمن الفرع',
       'supervisor': 'مشرف',
       'committee_leader': 'قائد لجنة',
       'volunteer': 'متطوع',

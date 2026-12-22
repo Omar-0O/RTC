@@ -94,6 +94,8 @@ import { UserFilters } from '@/components/admin/UserFilters';
 import { AvatarCropPanel } from '@/components/admin/AvatarCropPanel';
 import { UserAccountDialogContent, type UserAccountForm } from '@/components/admin/UserAccountDialogContent';
 import { ALL_FEATURES, getRoleDefaultFeatures } from '@/utils/userFeatures';
+import { BranchEmailError, buildBranchEmail } from '@/utils/branchEmail';
+import { deduplicateCommitteesByName } from '@/services/committees.service';
 
 type CsvRow = SpreadsheetRow;
 
@@ -112,7 +114,7 @@ const getErrorMessage = (error: unknown, fallback: string): string => {
 
 export default function UserManagement() {
   const { t, language, isRTL } = useLanguage();
-  const { activeBranch, branches, canViewAllBranches } = useBranch();
+  const { activeBranch, branches, canViewAllBranches, userBranchId } = useBranch();
   const { primaryRole } = useAuth();
   // ── Pagination state ──
   const [currentPage, setCurrentPage] = useState(1);
@@ -275,6 +277,9 @@ export default function UserManagement() {
     if (patch.birthDate !== undefined) setFormBirthDate(patch.birthDate);
   };
 
+  const defaultFormBranchId =
+    activeBranch?.id || userBranchId || branches.find((b) => b.is_default)?.id || branches[0]?.id || '';
+
   const resetForm = () => {
     setFormName('');
     setFormNameAr('');
@@ -284,7 +289,7 @@ export default function UserManagement() {
     setFormRole('volunteer');
     setFormLevel('under_follow_up');
     setFormCommitteeId('');
-    setFormBranchId(activeBranch?.id || '');
+    setFormBranchId(defaultFormBranchId);
     setFormAvatarFile(null);
     setFormAvatarPreview(null);
     setFormAttendedMiniCamp(false);
@@ -355,12 +360,24 @@ export default function UserManagement() {
       toast.error(isRTL ? "يجب أن تتكون كلمة المرور من 6 أحرف على الأقل" : "Password must be at least 6 characters");
       return;
     }
+    const targetBranchId = formBranchId || defaultFormBranchId;
+    const targetBranch = branches.find((b) => b.id === targetBranchId);
+    let finalEmail: string;
+    try {
+      finalEmail = buildBranchEmail(formEmail, targetBranch?.email_tag);
+    } catch (err) {
+      const msg = err instanceof BranchEmailError
+        ? (isRTL ? 'اسم البريد الإلكتروني غير صالح أو لا يطابق وسم الفرع' : err.message)
+        : (isRTL ? 'بريد إلكتروني غير صالح' : 'Invalid email');
+      toast.error(msg);
+      return;
+    }
     setIsSubmitting(true);
     try {
       await createUserMutation.mutateAsync({
-        email: formEmail.trim(), password: formPassword, fullName: formName.trim(), fullNameAr: formNameAr.trim(), role: formRole,
+        email: finalEmail, password: formPassword, fullName: formName.trim(), fullNameAr: formNameAr.trim(), role: formRole,
         committeeId: formCommitteeId || null, phone: formPhone.trim() || null, level: formLevel, joinDate: formJoinDate,
-        branchId: formBranchId || null, birthDate: formBirthDate || null, attendedMiniCamp: formAttendedMiniCamp,
+        branchId: targetBranchId || null, birthDate: formBirthDate || null, attendedMiniCamp: formAttendedMiniCamp,
         attendedCamp: formAttendedCamp, isAshbal: formIsAshbal, autoDismissalEnabled: formAutoDismissalEnabled, avatarFile: formAvatarFile,
       });
       toast.success(language === "ar" ? "تم إضافة المستخدم بنجاح" : "User added successfully");
@@ -451,6 +468,8 @@ export default function UserManagement() {
     switch (role) {
       case 'admin':
         return 'bg-destructive/10 text-destructive';
+      case 'executive':
+        return 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300';
       case 'supervisor':
         return 'bg-primary/10 text-primary';
       case 'committee_leader':
@@ -479,11 +498,12 @@ export default function UserManagement() {
   const getRoleText = (role: string) => {
     switch (role) {
       case 'admin': return t('common.admin');
+      case 'executive': return language === 'ar' ? 'المدير الفني' : 'Technical Director';
       case 'supervisor': return t('common.supervisor');
       case 'committee_leader': return t('common.committeeLeader');
       case 'hr': return t('common.hr');
       case 'head_hr': return t('common.head_hr');
-      case 'branch_admin': return language === 'ar' ? 'أدمن فرع' : 'Branch Admin';
+      case 'branch_admin': return language === 'ar' ? 'أدمن الفرع' : 'Branch Admin';
       case 'head_caravans': return t('common.head_caravans');
       case 'head_events': return t('common.head_events');
       case 'head_ethics': return t('common.head_ethics');
@@ -559,9 +579,12 @@ export default function UserManagement() {
         </div>
         <Dialog open={isAddDialogOpen} onOpenChange={(open) => {
           setIsAddDialogOpen(open);
+          if (open && !formBranchId && defaultFormBranchId) {
+            setFormBranchId(defaultFormBranchId);
+          }
           if (!open) resetForm();
         }}>
-          {['admin', 'head_hr', 'branch_admin'].includes(primaryRole) && (
+          {['admin', 'executive', 'head_hr', 'branch_admin'].includes(primaryRole) && (
             <div className="flex flex-col xs:flex-row gap-2 w-full sm:w-auto">
               <Button variant="outline" onClick={handleExportUsers} className="w-full xs:w-auto">
                 <Download className="h-4 w-4 ltr:mr-2 rtl:ml-2" />
@@ -610,7 +633,7 @@ export default function UserManagement() {
         level={levelFilter}
         committeeId={committeeFilter}
         status={statusFilter}
-        committees={committees}
+        committees={activeBranch?.id ? committees : deduplicateCommitteesByName(committees)}
         onSearchChange={setSearchQuery}
         onLevelChange={setLevelFilter}
         onCommitteeChange={setCommitteeFilter}

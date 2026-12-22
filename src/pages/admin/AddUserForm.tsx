@@ -28,6 +28,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toFunctionApiError } from '@/services/api';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useAuth } from '@/contexts/AuthContext';
+import { useBranch } from '@/contexts/BranchContext';
 import { toast } from 'sonner';
 import { Slider } from '@/components/ui/slider';
 import type { Database } from '@/integrations/supabase/types';
@@ -35,8 +36,10 @@ import { getSafeImageExtension, isSafeImageFile, SAFE_IMAGE_ACCEPT } from '@/uti
 import { isFutureDate } from '@/utils/dateUtils';
 import { getCroppedImg } from '@/utils/imageCrop';
 import { canManageUserRoles, getAssignableRoles, getRoleLabel } from '@/utils/roles';
+import { BranchEmailError, buildBranchEmail } from '@/utils/branchEmail';
+import { BranchEmailInput } from '@/components/admin/BranchEmailInput';
 
-type CommitteeOption = Pick<Database['public']['Tables']['committees']['Row'], 'id' | 'name' | 'name_ar'>;
+type CommitteeOption = Pick<Database['public']['Tables']['committees']['Row'], 'id' | 'name' | 'name_ar' | 'branch_id'>;
 type ProfileUpdate = Database['public']['Tables']['profiles']['Update'];
 type UserRole = Database['public']['Enums']['app_role'];
 type VolunteerLevel = Database['public']['Enums']['volunteer_level'];
@@ -67,6 +70,7 @@ interface AddUserFormProps {
 export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormProps) {
   const { t, language, isRTL } = useLanguage();
   const { primaryRole } = useAuth();
+  const { activeBranch, branches, canViewAllBranches, userBranchId } = useBranch();
 
   const [formName, setFormName] = useState('');
   const [formNameAr, setFormNameAr] = useState('');
@@ -75,6 +79,11 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
   const [formPassword, setFormPassword] = useState('');
   const [formRole, setFormRole] = useState<UserRole>('volunteer');
   const [formLevel, setFormLevel] = useState<VolunteerLevel>('under_follow_up');
+  const [formBranchId, setFormBranchId] = useState<string>(
+    () => (canViewAllBranches
+      ? (activeBranch?.id || branches.find((b) => b.is_default)?.id || branches[0]?.id || '')
+      : (userBranchId || ''))
+  );
   const [formCommitteeId, setFormCommitteeId] = useState<string>('');
   const [formAvatarFile, setFormAvatarFile] = useState<File | null>(null);
   const [formAvatarPreview, setFormAvatarPreview] = useState<string | null>(null);
@@ -98,15 +107,31 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    if (!formBranchId && branches.length > 0) {
+      setFormBranchId(
+        canViewAllBranches
+          ? (activeBranch?.id || branches.find((b) => b.is_default)?.id || branches[0]?.id || '')
+          : (userBranchId || branches[0]?.id || '')
+      );
+    }
+  }, [activeBranch?.id, branches, canViewAllBranches, formBranchId, userBranchId]);
+
+  useEffect(() => {
     const fetchCommittees = async () => {
-      const { data } = await supabase
+      let query = supabase
         .from('committees')
-        .select('id, name, name_ar')
+        .select('id, name, name_ar, branch_id')
         .order('name');
-      setCommittees((data || []) as CommitteeOption[]);
+      if (formBranchId) {
+        query = query.eq('branch_id', formBranchId);
+      }
+      const { data } = await query;
+      const list = (data || []) as CommitteeOption[];
+      setCommittees(list);
+      setFormCommitteeId((prev) => (prev && !list.some((c) => c.id === prev) ? '' : prev));
     };
     fetchCommittees();
-  }, []);
+  }, [formBranchId]);
 
   const handleAvatarSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -190,6 +215,21 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
       return;
     }
 
+    const selectedBranch = branches.find((b) => b.id === formBranchId)
+      ?? branches.find((b) => b.is_default)
+      ?? branches[0];
+
+    let finalEmail: string;
+    try {
+      finalEmail = buildBranchEmail(formEmail, selectedBranch?.email_tag);
+    } catch (err) {
+      const msg = err instanceof BranchEmailError
+        ? (isRTL ? 'اسم البريد الإلكتروني غير صالح أو لا يطابق وسم الفرع' : err.message)
+        : (isRTL ? 'بريد إلكتروني غير صالح' : 'Invalid email');
+      toast.error(msg);
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -200,12 +240,13 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
 
       const { data, error } = await supabase.functions.invoke<CreateUserResponse>('create-user', {
         body: {
-          email: formEmail.trim(),
+          email: finalEmail,
           password: formPassword,
           fullName: formName.trim(),
           fullNameAr: formNameAr.trim(),
           role: formRole,
           committeeId: formCommitteeId || null,
+          branchId: selectedBranch?.id || formBranchId || null,
           phone: formPhone.trim() || null,
           level: formLevel,
           joinDate: formJoinDate,
@@ -309,12 +350,12 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="grid gap-2">
             <Label htmlFor="email">{t('auth.email')} *</Label>
-            <Input
+            <BranchEmailInput
               id="email"
-              type="email"
               value={formEmail}
-              onChange={(e) => setFormEmail(e.target.value)}
-              placeholder={t('auth.email')}
+              emailTag={(branches.find((b) => b.id === formBranchId) ?? branches.find((b) => b.is_default) ?? branches[0])?.email_tag}
+              isRTL={isRTL}
+              onChange={setFormEmail}
               required
             />
           </div>
@@ -377,7 +418,7 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
           </div>
           <div className="grid gap-2">
             <Label htmlFor="level">{t('users.level')}</Label>
-            <Select value={formLevel} onValueChange={(value) => setFormLevel(value as VolunteerLevel)} disabled={!['admin', 'head_hr'].includes(primaryRole)}>
+            <Select value={formLevel} onValueChange={(value) => setFormLevel(value as VolunteerLevel)} disabled={!['admin', 'executive', 'head_hr'].includes(primaryRole)}>
               <SelectTrigger>
                 <SelectValue placeholder={t('users.level')} />
               </SelectTrigger>
@@ -389,12 +430,35 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
             </Select>
           </div>
         </div>
+        {canViewAllBranches && branches.length > 0 && (
+          <div className="grid gap-2">
+            <Label htmlFor="branch">{language === 'ar' ? 'الفرع' : 'Branch'}</Label>
+            <Select
+              value={formBranchId}
+              onValueChange={(val) => {
+                setFormBranchId(val);
+                setFormCommitteeId('');
+              }}
+            >
+              <SelectTrigger id="branch">
+                <SelectValue placeholder={language === 'ar' ? 'اختر الفرع' : 'Select Branch'} />
+              </SelectTrigger>
+              <SelectContent>
+                {branches.map((branch) => (
+                  <SelectItem key={branch.id} value={branch.id}>
+                    {language === 'ar' ? branch.name_ar : branch.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
         <div className="grid gap-2">
           <Label htmlFor="committee">{t('users.committee')}</Label>
           <Select
             value={formCommitteeId || 'none'}
             onValueChange={(val) => setFormCommitteeId(val === 'none' ? '' : val)}
-            disabled={!['admin', 'head_hr', 'hr'].includes(primaryRole)}
+            disabled={!['admin', 'executive', 'head_hr', 'hr'].includes(primaryRole)}
           >
             <SelectTrigger>
               <SelectValue placeholder={t('users.committee')} />

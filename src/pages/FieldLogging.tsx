@@ -581,6 +581,19 @@ export default function FieldLogging() {
   useEffect(() => {
     if (branches.length === 0) return;
 
+    const urlBranchParam = searchParams.get('branch')?.trim().toLowerCase();
+    if (urlBranchParam) {
+      const matched = branches.find(
+        (b) => b.code?.toLowerCase() === urlBranchParam || b.id.toLowerCase() === urlBranchParam
+      );
+      if (matched) {
+        setSelectedBranchId(matched.id);
+        setSavedBranchId(matched.id);
+        localStorage.setItem('rtc_kiosk_branch_id', matched.id);
+        return;
+      }
+    }
+
     const saved = localStorage.getItem('rtc_kiosk_branch_id');
     if (saved && branches.some((b) => b.id === saved)) {
       setSelectedBranchId(saved);
@@ -603,7 +616,7 @@ export default function FieldLogging() {
         localStorage.setItem('rtc_kiosk_branch_id', defaultBranchId);
       }
     }
-  }, [activeBranch?.id, branches]);
+  }, [activeBranch?.id, branches, searchParams]);
 
   // Fetch activity types when branch changes or user logs in
   useEffect(() => {

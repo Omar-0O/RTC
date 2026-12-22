@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import {
   useVolunteerProfile,
+  doesFineRequireDescription,
   type VolunteerFeedback,
   type VolunteerProfileView,
 } from './hooks/useVolunteerProfile';
@@ -140,7 +141,7 @@ export default function Profile({ userId: propUserId }: ProfileProps) {
   const canManageCover = Boolean(
     user
     && targetUserId
-    && (!isViewOnly || hasRole('admin') || hasRole('head_hr') || hasRole('hr')),
+    && (!isViewOnly || hasRole('admin') || hasRole('executive') || hasRole('head_hr') || hasRole('hr')),
   );
 
   const {
@@ -379,14 +380,32 @@ export default function Profile({ userId: propUserId }: ProfileProps) {
     });
   };
 
+  const selectedFineObj = useMemo(
+    () => fineTypes.find((f) => f.id === selectedFineType) ?? null,
+    [fineTypes, selectedFineType]
+  );
+  const fineRequiresDescription = useMemo(
+    () => doesFineRequireDescription(selectedFineObj),
+    [selectedFineObj]
+  );
+
   const handleAddFine = async () => {
     if (!targetUserId || !user || !selectedFineType) return;
 
+    const selectedFine = fineTypes.find(f => f.id === selectedFineType);
+    if (!selectedFine) {
+      toast.error(isRTL ? 'نوع الغرامة غير صالح' : 'Invalid fine type');
+      return;
+    }
+
+    const trimmedComment = fineComment.trim();
+    if (doesFineRequireDescription(selectedFine) && !trimmedComment) {
+      toast.error(isRTL ? 'يرجى كتابة سبب الغرامة في الوصف' : 'Please enter the reason for this fine');
+      return;
+    }
+
     setSubmittingFine(true);
     try {
-      const selectedFine = fineTypes.find(f => f.id === selectedFineType);
-      if (!selectedFine) throw new Error('Invalid fine type');
-
       // Insert into the NEW volunteer_fines table (not activity_submissions)
       const { error } = await supabase
         .from('volunteer_fines')
@@ -394,6 +413,8 @@ export default function Profile({ userId: propUserId }: ProfileProps) {
           volunteer_id: targetUserId,
           fine_type_id: selectedFineType,
           amount: selectedFine.amount,
+          description: trimmedComment || null,
+          branch_id: displayProfile?.branch_id || undefined,
           is_paid: false,
           created_by: user.id,
         });
@@ -907,6 +928,7 @@ export default function Profile({ userId: propUserId }: ProfileProps) {
 
               {isViewOnly && (
                 hasRole('admin') ||
+                hasRole('executive') ||
                 hasRole('branch_admin') ||
                 hasRole('head_hr') ||
                 hasRole('hr') ||
@@ -1083,13 +1105,23 @@ export default function Profile({ userId: propUserId }: ProfileProps) {
 
                   {isViewOnly && (
                     hasRole('admin') ||
+                    hasRole('executive') ||
                     hasRole('branch_admin') ||
                     hasRole('head_hr') ||
                     hasRole('hr') ||
                     (hasRole('committee_leader') && isSameCommitteeAsAuth) ||
                     (hasRole('head_marketing') && isMarketingCommitteeMember)
                   ) && (
-                      <Dialog open={isFineDialogOpen} onOpenChange={setIsFineDialogOpen}>
+                      <Dialog
+                        open={isFineDialogOpen}
+                        onOpenChange={(open) => {
+                          setIsFineDialogOpen(open);
+                          if (!open) {
+                            setSelectedFineType('');
+                            setFineComment('');
+                          }
+                        }}
+                      >
                         <DialogTrigger asChild>
                           <Button variant="destructive" size="sm" className="gap-1">
                             <Plus className="h-4 w-4" />
@@ -1107,6 +1139,7 @@ export default function Profile({ userId: propUserId }: ProfileProps) {
                               <Label>{isRTL ? 'نوع الغرامة/المخالفة' : 'Violation Type'}</Label>
                               <Select value={selectedFineType} onValueChange={(val) => {
                                 setSelectedFineType(val);
+                                setFineComment('');
                               }}>
                                 <SelectTrigger>
                                   <SelectValue placeholder={isRTL ? 'اختر النوع' : 'Select type'} />
@@ -1121,6 +1154,23 @@ export default function Profile({ userId: propUserId }: ProfileProps) {
                               </Select>
                             </div>
 
+                            {fineRequiresDescription && (
+                              <div className="space-y-2">
+                                <Label htmlFor="fine-reason-description">
+                                  {isRTL ? 'وصف / سبب الغرامة' : 'Fine Reason / Description'}{' '}
+                                  <span className="text-destructive">*</span>
+                                </Label>
+                                <Textarea
+                                  id="fine-reason-description"
+                                  value={fineComment}
+                                  onChange={(e) => setFineComment(e.target.value)}
+                                  placeholder={isRTL ? 'اكتب سبب الغرامة بالتفصيل...' : 'Write the reason for the fine...'}
+                                  rows={3}
+                                  required
+                                />
+                              </div>
+                            )}
+
                             {/* Removed manual amount input, it's determined by type now */}
                           </div>
                           <DialogFooter>
@@ -1130,7 +1180,7 @@ export default function Profile({ userId: propUserId }: ProfileProps) {
                             <Button
                               variant="destructive"
                               onClick={handleAddFine}
-                              disabled={!selectedFineType || submittingFine}
+                              disabled={!selectedFineType || (fineRequiresDescription && !fineComment.trim()) || submittingFine}
                             >
                               {submittingFine && <Loader2 className="ltr:mr-2 rtl:ml-2 h-4 w-4 animate-spin" />}
                               {isRTL ? 'إضافة الغرامة' : 'Add Fine'}
@@ -1171,6 +1221,11 @@ export default function Profile({ userId: propUserId }: ProfileProps) {
                             : (isRTL ? 'عدم ارتداء الـ Vest' : 'No Vest Penalty')
                           }
                         </span>
+                        {fine.description && (
+                          <span className="text-sm text-foreground/85 whitespace-pre-wrap">
+                            {isRTL ? `السبب: ${fine.description}` : `Reason: ${fine.description}`}
+                          </span>
+                        )}
                         {fine.source_type !== 'manual' && (
                           <span className="text-sm text-muted-foreground">
                             {isRTL
@@ -1205,6 +1260,7 @@ export default function Profile({ userId: propUserId }: ProfileProps) {
                         {/* Delete Fine Button - for all fine types */}
                         {(
                           hasRole('admin') ||
+                          hasRole('executive') ||
                           hasRole('branch_admin') ||
                           hasRole('supervisor') ||
                           hasRole('head_hr') ||

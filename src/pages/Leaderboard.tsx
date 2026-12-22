@@ -70,10 +70,20 @@ export default function Leaderboard() {
       const cachedKey = user?.id ? `rtc_leaderboard_data_${user.id}_${timeFilter}_${selectedCommittee}_${activeBranch?.id || 'all'}` : null;
 
       if (currentCommittees.length === 0) {
-        const { data } = await supabase.from('committees').select('id, name, name_ar').order('name');
+        let cq = supabase.from('committees').select('id, name, name_ar').order('name');
+        if (activeBranch?.id) {
+          cq = cq.eq('branch_id', activeBranch.id);
+        }
+        const { data } = await cq;
         if (data) {
-          setCommittees(data);
-          currentCommittees = data;
+          const list = activeBranch?.id
+            ? data
+            : data.filter((c, i, arr) => {
+                const key = (c.name || c.name_ar || '').trim().toLowerCase();
+                return !key || arr.findIndex((x) => (x.name || x.name_ar || '').trim().toLowerCase() === key) === i;
+              });
+          setCommittees(list);
+          currentCommittees = list;
         }
       }
 
@@ -189,7 +199,7 @@ export default function Leaderboard() {
               <SelectItem value="third_year">{isRTL ? 'الثلث السنوي' : 'Third of Year'}</SelectItem>
               <SelectItem value="half_year">{isRTL ? 'نصف سنوي' : 'Half Yearly'}</SelectItem>
               <SelectItem value="all_time">{isRTL ? 'كل الوقت' : 'All Time'}</SelectItem>
-              {primaryRole === 'admin' && (
+              {(primaryRole === 'admin' || primaryRole === 'executive') && (
                 <SelectItem value="year">{isRTL ? 'هذه السنة' : 'This Year'}</SelectItem>
               )}
             </SelectContent>

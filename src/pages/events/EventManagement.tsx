@@ -149,7 +149,7 @@ export default function EventManagement() {
         head_production: 'Production', head_fourth_year: 'Fourth Year', head_hr: 'HR'
     };
 
-    const isAdmin = hasRole('admin') || hasRole('supervisor');
+    const isAdmin = hasRole('admin') || hasRole('executive') || hasRole('branch_admin') || hasRole('supervisor');
     const userCommitteeName = ROLE_COMMITTEE_MAP[primaryRole] || null;
 
     const filteredEvents = events.filter(event => {
@@ -159,12 +159,14 @@ export default function EventManagement() {
     });
 
     const fetchEventsCommittee = useCallback(async () => {
-        const id = await getEventsCommitteeId();
-        if (id) setEventsCommitteeId(id);
-    }, []);
+        const targetBranchId = canViewAllBranches ? (activeBranch?.id ?? null) : null;
+        const id = await getEventsCommitteeId(targetBranchId);
+        setEventsCommitteeId(id);
+    }, [activeBranch?.id, canViewAllBranches]);
 
     const fetchCommittees = useCallback(async () => {
-        const data = await getEventCommittees();
+        const targetBranchId = canViewAllBranches ? (activeBranch?.id ?? null) : null;
+        const data = await getEventCommittees(targetBranchId);
         setCommittees(data);
 
         // Auto-set committee_id for non-admin heads
@@ -174,7 +176,7 @@ export default function EventManagement() {
         }
 
         return data;
-    }, [isAdmin, userCommitteeName]);
+    }, [activeBranch?.id, canViewAllBranches, isAdmin, userCommitteeName]);
 
     const fetchEvents = useCallback(async (committeesList?: Committee[], hasCache = false) => {
         if (!hasCache) {
@@ -234,11 +236,13 @@ export default function EventManagement() {
     }, [activeBranch?.id, user?.id, fetchVolunteers, fetchEventsCommittee, fetchCommittees, fetchEvents]);
 
     const ensureEventActivityType = async () => {
-        const { data } = await supabase
+        const targetBranchId = canViewAllBranches ? (activeBranch?.id ?? null) : null;
+        let query = supabase
             .from('activity_types')
             .select('id')
-            .ilike('name', 'Event')
-            .maybeSingle();
+            .ilike('name', 'Event');
+        if (targetBranchId) query = query.eq('branch_id', targetBranchId);
+        const { data } = await query.limit(1).maybeSingle();
 
         return data?.id;
     };

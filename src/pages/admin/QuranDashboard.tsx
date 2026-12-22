@@ -427,7 +427,7 @@ export default function QuranDashboard() {
     const { hasRole, primaryRole } = useAuth();
 
     // Check if user is Head of Quran or Admin
-    const isHeadOfQuran = hasRole('head_quran') || hasRole('admin');
+    const isHeadOfQuran = hasRole('head_quran') || hasRole('admin') || hasRole('executive');
 
     if (isHeadOfQuran) {
         return <CommitteeDashboard />;

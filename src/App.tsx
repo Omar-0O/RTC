@@ -72,7 +72,6 @@ const LogForVolunteer = lazy(() => import("./pages/supervisor/LogForVolunteer"))
 const VolunteerPortal = lazy(() => import("./pages/VolunteerPortal"));
 const FieldLogging = lazy(() => import("./pages/FieldLogging"));
 const NotFound = lazy(() => import("./pages/NotFound"));
-const ExecutiveDashboard = lazy(() => import("./pages/executive/Dashboard"));
 const AboutProject = lazy(() => import("./pages/AboutProject"));
 const ActivityStructure = lazy(() => import("./pages/admin/ActivityStructure"));
 
@@ -167,9 +166,8 @@ function AppRoutes() {
 
     switch (primaryRole) {
       case 'admin':
-        return '/admin';
       case 'executive':
-        return '/executive';
+        return '/admin';
       case 'branch_admin':
         return '/admin';
       case 'supervisor':
@@ -302,9 +300,9 @@ function AppRoutes() {
         <Route path="/admin/branches" element={<BranchManagement />} />
         <Route path="/admin/followup" element={<FollowUpManagement />} />
 
-        {/* Executive Routes */}
-        <Route path="/executive" element={<ExecutiveDashboard />} />
-        <Route path="/executive/reports" element={<Reports />} />
+        {/* Executive (Technical Director) Routes */}
+        <Route path="/executive" element={<Navigate to="/admin" replace />} />
+        <Route path="/executive/reports" element={<Navigate to="/admin/reports" replace />} />
 
         {/* Ashbal Routes */}
         <Route path="/ashbal/management" element={<AshbalManagement />} />

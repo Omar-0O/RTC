@@ -221,7 +221,7 @@ export async function fetchMonthlyEmotionalBalanceSubmissions({
 
   const [{ data, error }, adminRolesResult] = await Promise.all([
     scopedQuery,
-    supabase.from('user_roles').select('user_id').eq('role', 'admin'),
+    supabase.from('user_roles').select('user_id').in('role', ['admin', 'executive']),
   ]);
 
   if (error) throw error;

@@ -252,7 +252,14 @@ const BRANCH_ROLE_MANAGERS = new Set<AppRole>([
 ])
 
 export function assertCanAssignRole(requester: RequesterContext, targetRole: AppRole): void {
-  if (isGlobalAdmin(requester.roles)) return
+  if (requester.roles.includes('admin')) return
+
+  if (requester.roles.includes('executive')) {
+    if (targetRole === 'admin' || targetRole === 'executive') {
+      throw httpError('Forbidden: only admins can assign admin or technical director roles', 403)
+    }
+    return
+  }
 
   if (!DELEGATED_TARGET_ROLES.has(targetRole)) {
     throw httpError('Forbidden: only global admins can assign privileged roles', 403)
@@ -291,6 +298,13 @@ export function assertCanManageTarget(
 
   if (requester.id === target.id) {
     throw httpError('Forbidden: you cannot manage your own account through this endpoint', 403)
+  }
+
+  if (
+    (target.roles.includes('admin') || target.roles.includes('executive')) &&
+    !requester.roles.includes('admin')
+  ) {
+    throw httpError('Forbidden: only admins can manage admin or technical director accounts', 403)
   }
 
   if (isGlobalAdmin(requester.roles)) return

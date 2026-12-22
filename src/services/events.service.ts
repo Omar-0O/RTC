@@ -50,22 +50,33 @@ type BranchScopedQueryParams = {
   canViewAllBranches: boolean;
 };
 
-export async function getEventsCommitteeId() {
-  const { data, error } = await supabase
+export async function getEventsCommitteeId(branchId?: string | null) {
+  let query = supabase
     .from('committees')
     .select('id')
-    .ilike('name', 'Events')
-    .maybeSingle();
+    .ilike('name', 'Events');
+
+  if (branchId) {
+    query = query.eq('branch_id', branchId);
+  }
+
+  const { data, error } = await query.limit(1).maybeSingle();
 
   if (error) throw error;
   return data?.id ?? null;
 }
 
-export async function getEventCommittees(): Promise<EventCommittee[]> {
-  const { data, error } = await supabase
+export async function getEventCommittees(branchId?: string | null): Promise<EventCommittee[]> {
+  let query = supabase
     .from('committees')
     .select('id, name, name_ar')
     .order('name');
+
+  if (branchId) {
+    query = query.eq('branch_id', branchId);
+  }
+
+  const { data, error } = await query;
 
   if (error) throw error;
   return data ?? [];

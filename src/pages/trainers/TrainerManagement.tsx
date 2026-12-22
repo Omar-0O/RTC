@@ -3,6 +3,7 @@ import { waPhoneLink } from '@/utils/phoneUtils';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useBranch } from '@/contexts/BranchContext';
+import { BranchFilterSelect } from '@/components/common/BranchFilterSelect';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -147,7 +148,7 @@ export default function TrainerManagement(): JSX.Element {
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     const isRestricted = roles.includes('committee_leader') &&
-        !roles.some(r => ['admin', 'supervisor', 'head_production', 'head_fourth_year', 'head_events', 'head_caravans', 'head_hr'].includes(r));
+        !roles.some(r => ['admin', 'executive', 'supervisor', 'head_production', 'head_fourth_year', 'head_events', 'head_caravans', 'head_hr'].includes(r));
 
     const [trainers, setTrainers] = useState<Trainer[]>([]);
     const [loading, setLoading] = useState(true);
@@ -273,17 +274,32 @@ export default function TrainerManagement(): JSX.Element {
 
     const fetchCommittees = useCallback(async () => {
         try {
-            const { data, error } = await supabase
+            let query = supabase
                 .from('committees')
                 .select('id, name, name_ar')
                 .order('name_ar');
+            if (activeBranch?.id) {
+                query = query.eq('branch_id', activeBranch.id);
+            }
+            const { data, error } = await query;
 
             if (error) throw error;
-            setCommittees(data || []);
+            const list = data || [];
+            if (activeBranch?.id) {
+                setCommittees(list);
+            } else {
+                const seen = new Set<string>();
+                setCommittees(list.filter((c) => {
+                    const key = (c.name || c.name_ar || '').trim().toLowerCase();
+                    if (!key || seen.has(key)) return !key;
+                    seen.add(key);
+                    return true;
+                }));
+            }
         } catch (error) {
             console.error('Error fetching committees:', error);
         }
-    }, []);
+    }, [activeBranch?.id]);
 
     useEffect(() => {
         if (isLoading) return; // Wait for auth to load
@@ -787,8 +803,8 @@ export default function TrainerManagement(): JSX.Element {
                 </div>
             </div>
 
-            <div className="flex gap-4 items-center">
-                <div className="relative flex-1 max-w-md">
+            <div className="flex flex-wrap gap-3 items-center">
+                <div className="relative flex-1 min-w-[200px] max-w-md">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <Input
                         placeholder={isRTL ? 'بحث عن مدرب...' : 'Search trainers...'}
@@ -797,22 +813,23 @@ export default function TrainerManagement(): JSX.Element {
                         className="pl-9"
                     />
                 </div>
+                <BranchFilterSelect className="w-full sm:w-[180px]" />
+                {!isRestricted && (
+                    <Select value={selectedCommittee} onValueChange={setSelectedCommittee}>
+                        <SelectTrigger className="w-full sm:w-[180px]">
+                            <SelectValue placeholder={isRTL ? 'كل اللجان' : 'All Committees'} />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">{isRTL ? 'كل اللجان' : 'All Committees'}</SelectItem>
+                            {committees.map(committee => (
+                                <SelectItem key={committee.id} value={committee.id}>
+                                    {isRTL ? committee.name_ar : committee.name}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                )}
             </div>
-            {!isRestricted && (
-                <Select value={selectedCommittee} onValueChange={setSelectedCommittee}>
-                    <SelectTrigger className="w-[180px]">
-                        <SelectValue placeholder={isRTL ? 'كل اللجان' : 'All Committees'} />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="all">{isRTL ? 'كل اللجان' : 'All Committees'}</SelectItem>
-                        {committees.map(committee => (
-                            <SelectItem key={committee.id} value={committee.id}>
-                                {isRTL ? committee.name_ar : committee.name}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-            )}
 
             {/* Trainers Grid */}
             {

@@ -128,7 +128,7 @@ export default function HRDashboard() {
     // Check permissions (hr, head_hr, admin, supervisor, branch_admin are allowed)
     const isAuthorized = useMemo(() => {
         if (authLoading) return true;
-        return roles.some((role) => ['hr', 'head_hr', 'admin', 'branch_admin', 'supervisor'].includes(role));
+        return roles.some((role) => ['hr', 'head_hr', 'admin', 'executive', 'branch_admin', 'supervisor'].includes(role));
     }, [roles, authLoading]);
 
     const [volunteers, setVolunteers] = useState<Profile[]>([]);
@@ -157,7 +157,7 @@ export default function HRDashboard() {
             const adminRolesQuery = supabase
                 .from('user_roles')
                 .select('user_id')
-                .eq('role', 'admin');
+                .in('role', ['admin', 'executive']);
 
             let profilesQuery = supabase
                 .from('profiles')

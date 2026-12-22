@@ -41,6 +41,18 @@ vi.mock('@/contexts/LanguageContext', () => ({
   useLanguage: () => mockUseLanguage(),
 }));
 
+vi.mock('@/contexts/BranchContext', () => ({
+  useBranch: () => ({
+    branches: [],
+    userBranchId: null,
+    activeBranch: null,
+    setActiveBranch: vi.fn(),
+    isLoading: false,
+    refreshBranches: vi.fn(),
+    canViewAllBranches: true,
+  }),
+}));
+
 // Mock Recharts ResponsiveContainer so it renders children in JSDOM
 vi.mock('recharts', async () => {
   const actual = await vi.importActual<typeof import('recharts')>('recharts');

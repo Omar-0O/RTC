@@ -13,6 +13,7 @@ type FineRecord = {
   source_id: string;
   source_name: string;
   source_name_ar: string;
+  description?: string | null;
   created_at: string;
   amount: number;
   is_paid: boolean;
@@ -32,7 +33,7 @@ export default function MyFines() {
     try {
       const { data, error } = await supabase
         .from('volunteer_fines_view')
-        .select('source_type, source_id, source_name, source_name_ar, created_at, amount, is_paid, reviewed_by_name, reviewed_by_name_ar')
+        .select('source_type, source_id, source_name, source_name_ar, description, created_at, amount, is_paid, reviewed_by_name, reviewed_by_name_ar')
         .eq('volunteer_id', user.id)
         .eq('source_type', 'manual')
         .order('created_at', { ascending: false });
@@ -147,6 +148,12 @@ export default function MyFines() {
                             {getSourceTypeLabel(fine.source_type)}
                           </Badge>
                         </div>
+
+                        {fine.description && (
+                          <p className="text-sm text-foreground/85 whitespace-pre-wrap">
+                            {isRTL ? `السبب: ${fine.description}` : `Reason: ${fine.description}`}
+                          </p>
+                        )}
 
                         <div className="flex flex-wrap items-center gap-y-1 gap-x-4 text-xs text-muted-foreground pt-1">
                           <span className="flex items-center gap-1.5 text-foreground/90 font-medium">

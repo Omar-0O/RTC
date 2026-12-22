@@ -95,7 +95,7 @@ async function getAdminIds() {
   const { data, error } = await supabase
     .from('user_roles')
     .select('user_id')
-    .eq('role', 'admin');
+    .in('role', ['admin', 'executive']);
 
   if (error) throw error;
   return new Set(data?.map(role => role.user_id) || []);

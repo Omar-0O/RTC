@@ -242,6 +242,7 @@ export function AppSidebar() {
   const getNavItems = () => {
     switch (primaryRole) {
       case 'admin':
+      case 'executive':
         return adminNavItems;
       case 'supervisor':
         return supervisorNavItems;
@@ -467,8 +468,8 @@ export function AppSidebar() {
     navItems = [...navItems, { title: isRTL ? 'إيفينتاتي' : 'My Events', url: '/my-events', icon: Calendar }];
   }
 
-  // Ensure ONLY admin and branch_admin see Fines Management
-  const isAdminOrBranchAdmin = ['admin', 'branch_admin'].includes(primaryRole) || features?.includes('fines_management');
+  // Ensure admin, executive (Technical Director), and branch_admin see Fines Management
+  const isAdminOrBranchAdmin = ['admin', 'executive', 'branch_admin'].includes(primaryRole) || features?.includes('fines_management');
   if (isAdminOrBranchAdmin && !navItems.some(i => i.url === '/admin/fines')) {
     navItems = [...navItems, { title: isRTL ? 'إدارة الغرامات' : 'Fines Management', url: '/admin/fines', icon: FileCheck }];
   }

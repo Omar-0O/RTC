@@ -23,6 +23,7 @@ export type Database = {
           source_id: string
           target_id: string
         }
+        ComputedFields: never
         Insert: {
           branch_id: string
           created_at?: string
@@ -63,6 +64,144 @@ export type Database = {
           },
         ]
       }
+      activity_structure_nodes: {
+        Row: {
+          board_owner_id: string | null
+          branch_id: string
+          color: string
+          created_at: string
+          created_by: string | null
+          custom_avatar_url: string | null
+          deputy_id: string | null
+          deputy_title: string | null
+          description: string | null
+          height: number
+          id: string
+          node_type: string
+          parent_id: string | null
+          pos_x: number
+          pos_y: number
+          responsibilities: string[]
+          section_id: string | null
+          section_title: string | null
+          sort_order: number
+          squad_member_ids: string[] | null
+          squad_volunteer_ids: string[]
+          team_image_url: string | null
+          title: string
+          updated_at: string
+          volunteer_id: string | null
+          width: number
+        }
+        ComputedFields: never
+        Insert: {
+          board_owner_id?: string | null
+          branch_id: string
+          color?: string
+          created_at?: string
+          created_by?: string | null
+          custom_avatar_url?: string | null
+          deputy_id?: string | null
+          deputy_title?: string | null
+          description?: string | null
+          height?: number
+          id?: string
+          node_type?: string
+          parent_id?: string | null
+          pos_x?: number
+          pos_y?: number
+          responsibilities?: string[]
+          section_id?: string | null
+          section_title?: string | null
+          sort_order?: number
+          squad_member_ids?: string[] | null
+          squad_volunteer_ids?: string[]
+          team_image_url?: string | null
+          title: string
+          updated_at?: string
+          volunteer_id?: string | null
+          width?: number
+        }
+        Update: {
+          board_owner_id?: string | null
+          branch_id?: string
+          color?: string
+          created_at?: string
+          created_by?: string | null
+          custom_avatar_url?: string | null
+          deputy_id?: string | null
+          deputy_title?: string | null
+          description?: string | null
+          height?: number
+          id?: string
+          node_type?: string
+          parent_id?: string | null
+          pos_x?: number
+          pos_y?: number
+          responsibilities?: string[]
+          section_id?: string | null
+          section_title?: string | null
+          sort_order?: number
+          squad_member_ids?: string[] | null
+          squad_volunteer_ids?: string[]
+          team_image_url?: string | null
+          title?: string
+          updated_at?: string
+          volunteer_id?: string | null
+          width?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "activity_structure_nodes_board_owner_id_fkey"
+            columns: ["board_owner_id"]
+            isOneToOne: false
+            referencedRelation: "activity_structure_nodes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activity_structure_nodes_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activity_structure_nodes_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activity_structure_nodes_deputy_id_fkey"
+            columns: ["deputy_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activity_structure_nodes_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "activity_structure_nodes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activity_structure_nodes_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "activity_structure_nodes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "activity_structure_nodes_volunteer_id_fkey"
+            columns: ["volunteer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       activity_structure_root_meta: {
         Row: {
           branch_id: string
@@ -71,6 +210,7 @@ export type Database = {
           title: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           branch_id: string
           description?: string | null
@@ -91,102 +231,6 @@ export type Database = {
             columns: ["branch_id"]
             isOneToOne: true
             referencedRelation: "branches"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      activity_structure_nodes: {
-        Row: {
-          board_owner_id: string | null
-          branch_id: string
-          color: string
-          created_at: string
-          created_by: string | null
-          deputy_id: string | null
-          deputy_title: string | null
-          description: string | null
-          height: number
-          id: string
-          node_type: string
-          parent_id: string | null
-          pos_x: number
-          pos_y: number
-          responsibilities: string[]
-          section_id: string | null
-          section_title: string | null
-          sort_order: number
-          team_image_url: string | null
-          title: string
-          updated_at: string
-          volunteer_id: string | null
-          width: number
-        }
-        Insert: {
-          board_owner_id?: string | null
-          branch_id: string
-          color?: string
-          created_at?: string
-          created_by?: string | null
-          description?: string | null
-          height?: number
-          id?: string
-          node_type?: string
-          parent_id?: string | null
-          pos_x?: number
-          pos_y?: number
-          responsibilities?: string[]
-          section_id?: string | null
-          section_title?: string | null
-          sort_order?: number
-          team_image_url?: string | null
-          title: string
-          updated_at?: string
-          volunteer_id?: string | null
-          width?: number
-        }
-        Update: {
-          board_owner_id?: string | null
-          branch_id?: string
-          color?: string
-          created_at?: string
-          created_by?: string | null
-          description?: string | null
-          height?: number
-          id?: string
-          node_type?: string
-          parent_id?: string | null
-          pos_x?: number
-          pos_y?: number
-          responsibilities?: string[]
-          section_id?: string | null
-          section_title?: string | null
-          sort_order?: number
-          team_image_url?: string | null
-          title?: string
-          updated_at?: string
-          volunteer_id?: string | null
-          width?: number
-        }
-        Relationships: [
-          {
-            foreignKeyName: "activity_structure_nodes_branch_id_fkey"
-            columns: ["branch_id"]
-            isOneToOne: false
-            referencedRelation: "branches"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "activity_structure_nodes_parent_id_fkey"
-            columns: ["parent_id"]
-            isOneToOne: false
-            referencedRelation: "activity_structure_nodes"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "activity_structure_nodes_volunteer_id_fkey"
-            columns: ["volunteer_id"]
-            isOneToOne: false
-            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
         ]
@@ -221,6 +265,7 @@ export type Database = {
           volunteer_id: string | null
           wore_vest: boolean | null
         }
+        ComputedFields: never
         Insert: {
           activity_type_id?: string | null
           branch_id?: string | null
@@ -344,6 +389,7 @@ export type Database = {
           committee_id: string
           created_at: string
         }
+        ComputedFields: never
         Insert: {
           activity_type_id: string
           committee_id: string
@@ -387,6 +433,7 @@ export type Database = {
           points_without_vest: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           branch_id?: string | null
           committee_id?: string | null
@@ -451,6 +498,7 @@ export type Database = {
           name_ar: string
           points_required: number | null
         }
+        ComputedFields: never
         Insert: {
           activities_required?: number | null
           auto_award?: boolean | null
@@ -505,6 +553,7 @@ export type Database = {
           surah_number: number
           to_ayah: number | null
         }
+        ComputedFields: never
         Insert: {
           beneficiary_id: string
           created_at?: string
@@ -539,27 +588,37 @@ export type Database = {
       }
       branches: {
         Row: {
-          code: string | null
+          auto_dismissal_enabled: boolean
+          code: string
           created_at: string
+          email_tag: string
           id: string
+          is_active: boolean
           is_default: boolean | null
           name: string
           name_ar: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          code?: string | null
+          auto_dismissal_enabled?: boolean
+          code: string
           created_at?: string
+          email_tag: string
           id?: string
+          is_active?: boolean
           is_default?: boolean | null
           name: string
           name_ar: string
           updated_at?: string
         }
         Update: {
-          code?: string | null
+          auto_dismissal_enabled?: boolean
+          code?: string
           created_at?: string
+          email_tag?: string
           id?: string
+          is_active?: boolean
           is_default?: boolean | null
           name?: string
           name_ar?: string
@@ -579,6 +638,7 @@ export type Database = {
           volunteer_id: string | null
           wore_vest: boolean | null
         }
+        ComputedFields: never
         Insert: {
           caravan_id?: string | null
           created_at?: string | null
@@ -638,6 +698,7 @@ export type Database = {
           type: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           actual_meals?: number | null
           actual_move_time?: string | null
@@ -706,6 +767,7 @@ export type Database = {
           name_ar: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           branch_id?: string | null
           color?: string | null
@@ -749,6 +811,7 @@ export type Database = {
           month_year: string | null
           participant_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           created_by?: string | null
@@ -777,6 +840,7 @@ export type Database = {
       }
       competition_participants: {
         Row: {
+          branch_id: string
           created_at: string | null
           created_by: string | null
           id: string
@@ -785,7 +849,9 @@ export type Database = {
           name: string
           phone: string | null
         }
+        ComputedFields: never
         Insert: {
+          branch_id?: string
           created_at?: string | null
           created_by?: string | null
           id?: string
@@ -795,6 +861,7 @@ export type Database = {
           phone?: string | null
         }
         Update: {
+          branch_id?: string
           created_at?: string | null
           created_by?: string | null
           id?: string
@@ -803,7 +870,15 @@ export type Database = {
           name?: string
           phone?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "competition_participants_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       course_ads: {
         Row: {
@@ -820,6 +895,7 @@ export type Database = {
           updated_at: string | null
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           ad_date: string
           ad_number: number
@@ -882,6 +958,7 @@ export type Database = {
           student_name: string
           student_phone: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           created_by?: string | null
@@ -929,6 +1006,7 @@ export type Database = {
           national_id: string | null
           phone: string
         }
+        ComputedFields: never
         Insert: {
           attendance_percentage?: number | null
           certificate_eligible?: boolean | null
@@ -977,6 +1055,7 @@ export type Database = {
           lecture_number: number
           status: string | null
         }
+        ComputedFields: never
         Insert: {
           course_id?: string | null
           created_at?: string | null
@@ -1010,6 +1089,7 @@ export type Database = {
           id: string
           volunteer_id: string
         }
+        ComputedFields: never
         Insert: {
           course_id: string
           created_at?: string | null
@@ -1048,6 +1128,7 @@ export type Database = {
           phone: string | null
           volunteer_id: string | null
         }
+        ComputedFields: never
         Insert: {
           course_id?: string | null
           created_at?: string | null
@@ -1088,6 +1169,7 @@ export type Database = {
           id: string
           trainer_id: string
         }
+        ComputedFields: never
         Insert: {
           course_id: string
           created_at?: string | null
@@ -1141,6 +1223,7 @@ export type Database = {
           trainer_phone: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           branch_id?: string | null
           certificate_status?: string | null
@@ -1231,6 +1314,7 @@ export type Database = {
           updated_at: string
           volunteer_id: string
         }
+        ComputedFields: never
         Insert: {
           branch_id?: string | null
           created_at?: string
@@ -1282,6 +1366,7 @@ export type Database = {
       ethics_calls: {
         Row: {
           accepted_count: number | null
+          branch_id: string
           calls_count: number | null
           created_at: string | null
           created_by: string | null
@@ -1291,8 +1376,10 @@ export type Database = {
           name: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           accepted_count?: number | null
+          branch_id?: string
           calls_count?: number | null
           created_at?: string | null
           created_by?: string | null
@@ -1304,6 +1391,7 @@ export type Database = {
         }
         Update: {
           accepted_count?: number | null
+          branch_id?: string
           calls_count?: number | null
           created_at?: string | null
           created_by?: string | null
@@ -1313,7 +1401,15 @@ export type Database = {
           name?: string
           updated_at?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "ethics_calls_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       ethics_calls_participants: {
         Row: {
@@ -1326,6 +1422,7 @@ export type Database = {
           volunteer_id: string | null
           wore_vest: boolean | null
         }
+        ComputedFields: never
         Insert: {
           call_id: string
           created_at?: string | null
@@ -1364,6 +1461,7 @@ export type Database = {
           name: string
           phone: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           event_id: string
@@ -1395,6 +1493,7 @@ export type Database = {
           id: string
           volunteer_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           event_id: string
@@ -1435,6 +1534,7 @@ export type Database = {
           volunteer_id: string | null
           wore_vest: boolean | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           event_id: string
@@ -1481,6 +1581,7 @@ export type Database = {
           phone: string | null
           social_media_link: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           event_id: string
@@ -1522,6 +1623,7 @@ export type Database = {
           type: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           branch_id?: string | null
           committee_id?: string | null
@@ -1584,7 +1686,9 @@ export type Database = {
           id: string
           name: string
           name_ar: string
+          requires_description: boolean
         }
+        ComputedFields: never
         Insert: {
           amount?: number
           branch_id?: string | null
@@ -1594,6 +1698,7 @@ export type Database = {
           id?: string
           name: string
           name_ar: string
+          requires_description?: boolean
         }
         Update: {
           amount?: number
@@ -1604,6 +1709,7 @@ export type Database = {
           id?: string
           name?: string
           name_ar?: string
+          requires_description?: boolean
         }
         Relationships: [
           {
@@ -1627,6 +1733,7 @@ export type Database = {
           leader_id: string
           submitted_at: string
         }
+        ComputedFields: never
         Insert: {
           activity_type_id: string
           branch_id?: string | null
@@ -1695,6 +1802,7 @@ export type Database = {
           source_circle_id: string | null
           source_course_id: string | null
         }
+        ComputedFields: never
         Insert: {
           branch_id?: string | null
           committee_category: string
@@ -1761,6 +1869,25 @@ export type Database = {
           },
         ]
       }
+      monthly_auto_dismissal_runs: {
+        Row: {
+          dismissed_count: number
+          executed_at: string
+          year_month: string
+        }
+        ComputedFields: never
+        Insert: {
+          dismissed_count?: number
+          executed_at?: string
+          year_month: string
+        }
+        Update: {
+          dismissed_count?: number
+          executed_at?: string
+          year_month?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           activities_count: number
@@ -1785,11 +1912,13 @@ export type Database = {
           join_date: string
           last_seen_at: string | null
           level: Database["public"]["Enums"]["volunteer_level"]
+          must_change_password: boolean
           phone: string | null
           total_points: number
           updated_at: string
           version: number
         }
+        ComputedFields: never
         Insert: {
           activities_count?: number
           ashbal_status?: string | null
@@ -1813,6 +1942,7 @@ export type Database = {
           join_date?: string
           last_seen_at?: string | null
           level?: Database["public"]["Enums"]["volunteer_level"]
+          must_change_password?: boolean
           phone?: string | null
           total_points?: number
           updated_at?: string
@@ -1841,6 +1971,7 @@ export type Database = {
           join_date?: string
           last_seen_at?: string | null
           level?: Database["public"]["Enums"]["volunteer_level"]
+          must_change_password?: boolean
           phone?: string | null
           total_points?: number
           updated_at?: string
@@ -1879,6 +2010,7 @@ export type Database = {
           previous_parts: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           beneficiary_type?: string | null
           branch_id?: string | null
@@ -1934,6 +2066,7 @@ export type Database = {
           updated_at: string | null
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           ad_date: string
           ad_number: number
@@ -1997,6 +2130,7 @@ export type Database = {
           revision_log: Json | null
           session_id: string
         }
+        ComputedFields: never
         Insert: {
           attendance_type?: string | null
           beneficiary_id: string
@@ -2048,6 +2182,7 @@ export type Database = {
           id: string
           volunteer_id: string
         }
+        ComputedFields: never
         Insert: {
           circle_id: string
           created_at?: string | null
@@ -2086,6 +2221,7 @@ export type Database = {
           phone: string | null
           volunteer_id: string | null
         }
+        ComputedFields: never
         Insert: {
           circle_id: string
           created_at?: string | null
@@ -2128,6 +2264,7 @@ export type Database = {
           organizer_id: string | null
           session_date: string
         }
+        ComputedFields: never
         Insert: {
           circle_id: string
           created_at?: string | null
@@ -2145,13 +2282,6 @@ export type Database = {
           session_date?: string
         }
         Relationships: [
-          {
-            foreignKeyName: "fk_session_circle"
-            columns: ["circle_id"]
-            isOneToOne: false
-            referencedRelation: "quran_circles"
-            referencedColumns: ["id"]
-          },
           {
             foreignKeyName: "quran_circle_sessions_circle_id_fkey"
             columns: ["circle_id"]
@@ -2186,6 +2316,7 @@ export type Database = {
           updated_by: string | null
           version: number
         }
+        ComputedFields: never
         Insert: {
           beneficiary_gender?: string | null
           branch_id?: string | null
@@ -2255,6 +2386,7 @@ export type Database = {
           status: string | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           beneficiary_id: string
           circle_id: string
@@ -2300,6 +2432,7 @@ export type Database = {
           id: string
           new_parts: number
         }
+        ComputedFields: never
         Insert: {
           beneficiary_id?: string | null
           change_amount?: number | null
@@ -2331,6 +2464,7 @@ export type Database = {
           organizer_id: string
           session_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -2374,6 +2508,7 @@ export type Database = {
           user_id: string | null
           volunteer_id: string | null
         }
+        ComputedFields: never
         Insert: {
           branch_id?: string | null
           created_at?: string
@@ -2432,6 +2567,7 @@ export type Database = {
           name: string
           name_ar: string
         }
+        ComputedFields: never
         Insert: {
           branch_id?: string
           created_at?: string
@@ -2466,6 +2602,7 @@ export type Database = {
           trainer_phone: string | null
           volunteer_id: string | null
         }
+        ComputedFields: never
         Insert: {
           course_id?: string | null
           created_at?: string | null
@@ -2523,6 +2660,7 @@ export type Database = {
           updated_at: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           branch_id?: string | null
           committee_id?: string | null
@@ -2583,6 +2721,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           badge_id: string
           branch_id?: string | null
@@ -2629,6 +2768,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           branch_id?: string | null
           created_at?: string
@@ -2666,6 +2806,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role?: Database["public"]["Enums"]["app_role"]
@@ -2693,6 +2834,7 @@ export type Database = {
           updated_by: string | null
           version: number
         }
+        ComputedFields: never
         Insert: {
           branch?: string | null
           branch_id?: string | null
@@ -2736,13 +2878,6 @@ export type Database = {
             referencedRelation: "branches"
             referencedColumns: ["id"]
           },
-          {
-            foreignKeyName: "users_followup_linked_to_fkey"
-            columns: ["linked_to"]
-            isOneToOne: false
-            referencedRelation: "users_followup"
-            referencedColumns: ["id"]
-          },
         ]
       }
       volunteer_feedbacks: {
@@ -2754,6 +2889,7 @@ export type Database = {
           id: string
           volunteer_id: string
         }
+        ComputedFields: never
         Insert: {
           author_id: string
           branch_id?: string | null
@@ -2800,8 +2936,6 @@ export type Database = {
           branch_id: string | null
           created_at: string | null
           created_by: string | null
-          deputy_id: string | null
-          deputy_title: string | null
           description: string | null
           fine_type_id: string
           id: string
@@ -2809,6 +2943,7 @@ export type Database = {
           paid_at: string | null
           volunteer_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           branch_id?: string | null
@@ -2871,6 +3006,7 @@ export type Database = {
           amount: number | null
           branch_id: string | null
           created_at: string | null
+          description: string | null
           is_paid: boolean | null
           reviewed_by_name: string | null
           reviewed_by_name_ar: string | null
@@ -2880,6 +3016,7 @@ export type Database = {
           source_type: string | null
           volunteer_id: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "volunteer_fines_branch_id_fkey"
@@ -2907,10 +3044,22 @@ export type Database = {
         Args: { points: number }
         Returns: Database["public"]["Enums"]["volunteer_level"]
       }
+      can_access_course: { Args: { _course_id: string }; Returns: boolean }
+      can_access_event: { Args: { _event_id: string }; Returns: boolean }
+      can_access_lecture: { Args: { _lecture_id: string }; Returns: boolean }
       can_manage_activity_structure: {
         Args: { _branch_id: string }
         Returns: boolean
       }
+      can_manage_course_children: {
+        Args: { _course_id: string }
+        Returns: boolean
+      }
+      can_manage_event_children: {
+        Args: { _event_id: string }
+        Returns: boolean
+      }
+      can_manage_lecture: { Args: { _lecture_id: string }; Returns: boolean }
       can_view_all_branches: { Args: { _user_id: string }; Returns: boolean }
       check_room_conflict: {
         Args: {
@@ -2937,27 +3086,27 @@ export type Database = {
         Returns: boolean
       }
       delete_user_account: { Args: { target_user_id: string }; Returns: Json }
-      get_activity_structure_board: {
-        Args: { _branch_id: string }
-        Returns: Json
-      }
       get_activity_structure: {
         Args: { _branch_id: string }
         Returns: {
           branch_id: string
           color: string
-          committee_name: string | null
-          committee_name_ar: string | null
+          committee_name: string
+          committee_name_ar: string
           id: string
-          parent_id: string | null
+          parent_id: string
           responsibilities: string[]
           sort_order: number
           title: string
-          volunteer_avatar: string | null
-          volunteer_id: string | null
-          volunteer_name: string | null
-          volunteer_name_ar: string | null
+          volunteer_avatar: string
+          volunteer_id: string
+          volunteer_name: string
+          volunteer_name_ar: string
         }[]
+      }
+      get_activity_structure_board: {
+        Args: { _branch_id: string }
+        Returns: Json
       }
       get_branch_top_volunteers: {
         Args: { p_branch_id: string; p_month_only?: boolean }
@@ -2990,7 +3139,10 @@ export type Database = {
           volunteer_count: number
         }[]
       }
-      get_default_branch_id: { Args: never; Returns: string }
+      get_default_branch_id: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       get_leaderboard: {
         Args: {
           committee_filter?: string
@@ -3010,7 +3162,7 @@ export type Database = {
           volunteer_id: string
         }[]
       }
-      get_my_branch_id: { Args: never; Returns: string }
+      get_my_branch_id: { Args: Record<PropertyKey, never>; Returns: string }
       get_trainer_stats: {
         Args: { p_trainer_id: string }
         Returns: {
@@ -3019,10 +3171,14 @@ export type Database = {
         }[]
       }
       get_user_branch_id:
-        | { Args: never; Returns: string }
+        | { Args: Record<PropertyKey, never>; Returns: string }
         | { Args: { _user_id: string }; Returns: string }
       get_user_branch_id_safe: { Args: { _user_id: string }; Returns: string }
       get_user_committee_id: { Args: { _user_id: string }; Returns: string }
+      has_leadership_role: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -3030,20 +3186,27 @@ export type Database = {
         }
         Returns: boolean
       }
-      is_admin_or_exec: { Args: never; Returns: boolean }
-      is_admin_or_executive: { Args: never; Returns: boolean }
-      is_branch_admin: { Args: never; Returns: boolean }
-      is_branch_manager: { Args: never; Returns: boolean }
-      is_branch_role_manager: { Args: never; Returns: boolean }
+      is_admin_or_exec: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_admin_or_executive: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      is_branch_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_branch_manager: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_branch_role_manager: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       is_delegated_role: {
         Args: { target_role: Database["public"]["Enums"]["app_role"] }
         Returns: boolean
       }
-      is_global_admin: { Args: never; Returns: boolean }
+      is_global_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_same_branch_target: {
         Args: { target_user_id: string }
         Returns: boolean
       }
+      is_strict_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       list_trainers_with_stats: {
         Args: {
           p_branch_id?: string
@@ -3073,7 +3236,12 @@ export type Database = {
         }[]
       }
       normalize_phone_eg: { Args: { raw: string }; Returns: string }
-      renew_ashbal_target: { Args: never; Returns: Json }
+      provision_branch_defaults: {
+        Args: { p_target_branch_id: string; p_template_branch_id?: string }
+        Returns: Json
+      }
+      renew_ashbal_target: { Args: Record<PropertyKey, never>; Returns: Json }
+      run_monthly_auto_dismissal: { Args: { p_force?: boolean }; Returns: Json }
       save_course_with_relations: {
         Args: {
           p_ad_dates?: string[]
@@ -3085,6 +3253,11 @@ export type Database = {
           p_trainer_ids?: string[]
         }
         Returns: string
+      }
+      target_is_admin: { Args: { _target_user_id: string }; Returns: boolean }
+      target_is_admin_or_exec: {
+        Args: { _target_user_id: string }
+        Returns: boolean
       }
       update_user_password: {
         Args: { new_password: string; target_user_id: string }
@@ -3141,12 +3314,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -3170,11 +3343,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -3195,11 +3368,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -3220,11 +3393,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -3237,11 +3410,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }

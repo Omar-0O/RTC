@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { useBranch } from '@/contexts/BranchContext';
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -26,22 +27,32 @@ interface UserWithDetails {
 
 export default function Birthdays() {
   const { t, language, isRTL } = useLanguage();
+  const { activeBranch, canViewAllBranches } = useBranch();
   const [users, setUsers] = useState<UserWithDetails[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const branchFilter = canViewAllBranches ? (activeBranch?.id ?? null) : null;
 
   useEffect(() => {
     const fetchData = async () => {
       setIsLoading(true);
       try {
+        let committeesQuery = supabase
+          .from('committees')
+          .select('id, name, name_ar');
+        let profilesQuery = supabase
+          .from('profiles')
+          .select('id, full_name, full_name_ar, avatar_url, committee_id, level, birth_date')
+          .eq('is_active', true)
+          .not('birth_date', 'is', null);
+
+        if (branchFilter) {
+          committeesQuery = committeesQuery.eq('branch_id', branchFilter);
+          profilesQuery = profilesQuery.eq('branch_id', branchFilter);
+        }
+
         const [committeesResult, profilesResult] = await Promise.all([
-          supabase
-            .from('committees')
-            .select('id, name, name_ar'),
-          supabase
-            .from('profiles')
-            .select('id, full_name, full_name_ar, avatar_url, committee_id, level, birth_date')
-            .eq('is_active', true)
-            .not('birth_date', 'is', null),
+          committeesQuery,
+          profilesQuery,
         ]);
 
         if (committeesResult.error) throw committeesResult.error;
@@ -89,7 +100,7 @@ export default function Birthdays() {
     };
 
     fetchData();
-  }, [language]);
+  }, [branchFilter, language]);
 
   const getDayOfMonth = (dateString?: string | null) => {
     if (!dateString) return '';

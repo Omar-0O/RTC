@@ -1,98 +1,55 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-}
+import {
+    assertCanManageTarget,
+    assertJsonRequest,
+    corsHeaders,
+    createAdminClient,
+    getErrorMessage,
+    getErrorStatus,
+    getRequesterContext,
+    getTargetContext,
+    json,
+} from '../_shared/authz.ts'
 
 interface UpdatePasswordBody {
-  userId: string;
-  newPassword: string;
+    userId: string;
+    newPassword: string;
 }
 
 Deno.serve(async (req: Request) => {
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders })
-  }
-
-  try {
-    const { userId, newPassword } = await req.json() as UpdatePasswordBody
-
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')
-    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
-
-    if (!supabaseUrl || !serviceRoleKey) {
-      throw new Error('Missing Supabase environment variables')
+    if (req.method === 'OPTIONS') {
+        return new Response('ok', { headers: corsHeaders })
     }
 
-    // Check if requester is admin or head_hr
-    const authHeader = req.headers.get('Authorization')
-    if (!authHeader) {
-      throw new Error('Missing Authorization header')
-    }
+    try {
+        assertJsonRequest(req)
 
-    // Create admin client
-    const supabaseAdmin = createClient(
-      supabaseUrl,
-      serviceRoleKey,
-      {
-        auth: {
-          autoRefreshToken: false,
-          persistSession: false
+        const { userId, newPassword } = await req.json() as UpdatePasswordBody
+        const trimmedPassword = typeof newPassword === 'string' ? newPassword.trim() : ''
+
+        if (!userId?.trim()) {
+            return json({ error: 'User ID is required', success: false }, 400)
         }
-      }
-    )
+        if (trimmedPassword.length < 6) {
+            return json({ error: 'Password must be at least 6 characters', success: false }, 400)
+        }
 
-    // Verify the requester's token
-    const token = authHeader.replace('Bearer ', '')
-    const { data: { user: requester }, error: requesterError } = await supabaseAdmin.auth.getUser(token)
+        const supabaseAdmin = createAdminClient()
+        const requester = await getRequesterContext(req, supabaseAdmin)
+        const target = await getTargetContext(supabaseAdmin, userId.trim())
 
-    if (requesterError || !requester) {
-      throw new Error(`Unauthorized: ${requesterError?.message || 'No user found'}`)
+        assertCanManageTarget(requester, target)
+
+        const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(
+            userId.trim(),
+            { password: trimmedPassword },
+        )
+
+        if (updateError) throw updateError
+
+        return json({ success: true, message: 'Password updated successfully' })
+    } catch (error: unknown) {
+        const errorMessage = getErrorMessage(error)
+        console.error('Error in update-user-password:', errorMessage)
+        return json({ error: errorMessage, success: false }, getErrorStatus(error))
     }
-
-    // Verify requester role
-    const { data: requesterRoles, error: roleError } = await supabaseAdmin
-      .from('user_roles')
-      .select('role')
-      .eq('user_id', requester.id)
-
-    if (roleError) throw roleError
-
-    const ALLOWED_ROLES = ['admin', 'executive', 'branch_admin', 'supervisor', 'head_hr', 'hr', 'head_quran', 'committee_leader'];
-    const roles = requesterRoles?.map((r: { role: string }) => r.role) || [];
-    const isAuthorized = roles.some((r: string) => ALLOWED_ROLES.includes(r));
-
-    if (!isAuthorized) {
-      throw new Error('Unauthorized: Management access required')
-    }
-
-    // Update the user's password
-    const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(
-      userId,
-      { password: newPassword }
-    )
-
-    if (updateError) throw updateError
-
-    return new Response(
-      JSON.stringify({ success: true, message: 'Password updated successfully' }),
-      {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 200
-      }
-    )
-
-  } catch (error: unknown) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    console.error('Error in update-user-password:', errorMessage);
-    const statusCode = errorMessage.includes('Unauthorized') ? 401 : 400;
-    return new Response(
-      JSON.stringify({ error: errorMessage, success: false }),
-      {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: statusCode
-      }
-    )
-  }
 })

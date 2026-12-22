@@ -90,7 +90,7 @@ const DAYS_LABELS: Record<string, { en: string; ar: string }> = {
     'friday': { en: 'Fri', ar: 'جمعة' },
 };
 
-const HEAD_ROLES = ['admin', 'supervisor', 'head_production', 'head_fourth_year', 'head_events', 'head_caravans', 'committee_leader'];
+const HEAD_ROLES = ['admin', 'executive', 'branch_admin', 'supervisor', 'head_production', 'head_fourth_year', 'head_events', 'head_caravans', 'committee_leader'];
 const COURSE_SCHEDULE_COLUMNS = 'id, name, trainer_name, trainer_phone, room, schedule_days, schedule_time, has_interview, interview_date, total_lectures, start_date, end_date';
 
 const parseLocalDate = (dateStr: string | null | undefined): Date | null => {

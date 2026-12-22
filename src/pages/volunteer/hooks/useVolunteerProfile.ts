@@ -69,6 +69,7 @@ export type Fine = {
   source_id: string;
   source_name: string;
   source_name_ar: string;
+  description?: string | null;
   created_at: string;
   amount: number;
   is_paid: boolean;
@@ -84,7 +85,20 @@ export type ActivityTypeOption = {
 
 export type FineTypeOption = ActivityTypeOption & {
   amount: number;
+  branch_id?: string | null;
+  requires_description?: boolean;
 };
+
+export function doesFineRequireDescription(fineType: Pick<FineTypeOption, 'name' | 'name_ar' | 'requires_description'> | null | undefined): boolean {
+  if (!fineType) return false;
+  if (fineType.requires_description) return true;
+  return fineType.name_ar.includes('مع الشرح') || fineType.name.toLowerCase().includes('explanation');
+}
+
+export function filterFineTypesForBranch(fineTypes: FineTypeOption[], targetBranchId: string | null | undefined): FineTypeOption[] {
+  if (!targetBranchId) return fineTypes;
+  return fineTypes.filter((ft) => !ft.branch_id || ft.branch_id === targetBranchId);
+}
 
 type BadgeRow = UserBadge;
 
@@ -196,7 +210,7 @@ export function useVolunteerProfile(targetUserId: string | undefined, isRTL: boo
 
       const finesQuery = supabase
         .from('volunteer_fines_view')
-        .select('source_type, source_id, source_name, source_name_ar, created_at, amount, is_paid, reviewed_by_name, reviewed_by_name_ar')
+        .select('source_type, source_id, source_name, source_name_ar, description, created_at, amount, is_paid, reviewed_by_name, reviewed_by_name_ar')
         .eq('volunteer_id', targetUserId)
         .eq('source_type', 'manual')
         .order('created_at', { ascending: false });
@@ -216,7 +230,7 @@ export function useVolunteerProfile(targetUserId: string | undefined, isRTL: boo
         feedbacksQuery,
         finesQuery,
         supabase.from('activity_types').select('id, name, name_ar').order('name'),
-        supabase.from('fine_types').select('id, name, name_ar, amount').order('name'),
+        supabase.from('fine_types').select('id, name, name_ar, amount, branch_id, requires_description').order('name'),
       ]) as [
         QueryResponse<VolunteerProfileView>,
         QueryResponse<BadgeRow[]>,
@@ -239,7 +253,7 @@ export function useVolunteerProfile(targetUserId: string | undefined, isRTL: boo
       setAvatarUrl(profileRes.data?.avatar_url ?? null);
       setBadges(badgesRes.data ?? []);
       setActivityTypes(typesRes.data ?? []);
-      setFineTypes(fineTypesRes.data ?? []);
+      setFineTypes(filterFineTypesForBranch(fineTypesRes.data ?? [], profileRes.data?.branch_id));
       setFeedbacks(feedbacksRes.data ?? []);
       setFines((finesRes.data ?? []).map((fine) => ({
         ...fine,

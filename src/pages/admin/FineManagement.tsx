@@ -23,6 +23,7 @@ import {
     DialogFooter,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { Plus, Pencil, Trash2, Loader2, DollarSign } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -31,6 +32,7 @@ type FineType = {
     name: string;
     name_ar: string;
     amount: number;
+    requires_description: boolean;
 };
 
 export default function FineManagement() {
@@ -46,6 +48,7 @@ export default function FineManagement() {
         name: '',
         name_ar: '',
         amount: '',
+        requires_description: false,
     });
 
     const fetchFines = useCallback(async () => {
@@ -53,7 +56,7 @@ export default function FineManagement() {
             setLoading(true);
             let q = supabase
                 .from('fine_types')
-                .select('id, name, name_ar, amount')
+                .select('id, name, name_ar, amount, requires_description')
                 .order('created_at', { ascending: false });
             // Branch scope
             if (canViewAllBranches && activeBranch?.id) {
@@ -89,6 +92,7 @@ export default function FineManagement() {
                 name: formData.name.trim(),
                 name_ar: formData.name_ar.trim(),
                 amount,
+                requires_description: formData.requires_description,
             };
 
             if (editingFine) {
@@ -143,7 +147,7 @@ export default function FineManagement() {
     };
 
     const resetForm = () => {
-        setFormData({ name: '', name_ar: '', amount: '' });
+        setFormData({ name: '', name_ar: '', amount: '', requires_description: false });
         setEditingFine(null);
     };
 
@@ -153,6 +157,7 @@ export default function FineManagement() {
             name: fine.name,
             name_ar: fine.name_ar,
             amount: fine.amount.toString(),
+            requires_description: Boolean(fine.requires_description),
         });
         setIsDialogOpen(true);
     };
@@ -220,6 +225,25 @@ export default function FineManagement() {
                                     />
                                 </div>
                             </div>
+                            <div className="flex items-center justify-between rounded-lg border p-3">
+                                <div className="space-y-0.5">
+                                    <Label htmlFor="requires-description-switch">
+                                        {isRTL ? 'يتطلب وصف / سبب' : 'Requires Description'}
+                                    </Label>
+                                    <p className="text-xs text-muted-foreground">
+                                        {isRTL
+                                            ? 'عند اختيارها يتم فتح خانة إجبارية لكتابة سبب الغرامة'
+                                            : 'Prompts for a required explanation when assigning this fine'}
+                                    </p>
+                                </div>
+                                <Switch
+                                    id="requires-description-switch"
+                                    checked={formData.requires_description}
+                                    onCheckedChange={(checked) =>
+                                        setFormData(prev => ({ ...prev, requires_description: checked }))
+                                    }
+                                />
+                            </div>
                             <DialogFooter>
                                 <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
                                     {isRTL ? 'إلغاء' : 'Cancel'}
@@ -269,6 +293,11 @@ export default function FineManagement() {
                                                 <span className="block text-xs text-muted-foreground">
                                                     {isRTL ? fine.name : fine.name_ar}
                                                 </span>
+                                                {fine.requires_description && (
+                                                    <span className="inline-block mt-1 text-[11px] text-primary bg-primary/10 px-2 py-0.5 rounded-full">
+                                                        {isRTL ? 'يتطلب وصف السبب' : 'Requires description'}
+                                                    </span>
+                                                )}
                                             </TableCell>
                                             <TableCell>
                                                 {fine.amount} {isRTL ? 'ج.م' : 'EGP'}

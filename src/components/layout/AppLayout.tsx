@@ -5,6 +5,8 @@ import { Separator } from '@/components/ui/separator';
 import { useAuth } from '@/contexts/AuthContext';
 import { isDeactivatedUser } from '@/services/auth.service';
 import { isEligibleForEmotionalBalance } from '@/utils/emotionalBalance';
+import { ForcePasswordChangeDialog } from '@/components/auth/ForcePasswordChangeDialog';
+import { BranchFilterSelect } from '@/components/common/BranchFilterSelect';
 import logo from '@/assets/logo.webp';
 
 export function AppLayout() {
@@ -39,19 +41,22 @@ export function AppLayout() {
             <Link to="/" className="flex items-center gap-2 transition-transform hover:scale-105 motion-reduce:hover:scale-100 shrink-0">
               <img src={logo} alt="RTC Logo" fetchPriority="high" className="h-10 w-10 rounded-md object-cover" />
             </Link>
-            <div className="flex-1">
-              <h1 className="text-lg font-semibold">
+            <div className="flex-1 min-w-0">
+              <h1 className="text-lg font-semibold truncate">
                 {user?.role === 'admin' && 'Admin Dashboard'}
+                {user?.role === 'executive' && 'Technical Director Dashboard'}
                 {user?.role === 'supervisor' && 'Head of Branch Dashboard'}
                 {user?.role === 'volunteer' && 'Volunteer Platform'}
               </h1>
             </div>
+            <BranchFilterSelect className="w-[150px] sm:w-[180px] shrink-0" />
           </header>
           <main className="flex-1 overflow-auto p-4 lg:p-6">
             <Outlet />
           </main>
         </SidebarInset>
       </div>
+      <ForcePasswordChangeDialog />
     </SidebarProvider>
   );
 }

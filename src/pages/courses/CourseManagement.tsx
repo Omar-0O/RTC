@@ -512,7 +512,7 @@ export default function CourseManagement() {
             // Check permissions
             const userCommittee = committees.find(c => c.id === profile?.committee_id);
             const isMarketingMember = userCommittee?.name === 'Marketing' || userCommittee?.name === 'marketing' || userCommittee?.name_ar === 'التسويق' || roles.includes('head_marketing');
-            const canView = roles.some(r => ['admin', 'supervisor', 'head_hr', 'hr'].includes(r)) || isMarketingMember;
+            const canView = roles.some(r => ['admin', 'executive', 'supervisor', 'head_hr', 'hr'].includes(r)) || isMarketingMember;
 
             setHasAdsPermission(canView);
 
@@ -2930,7 +2930,7 @@ export default function CourseManagement() {
                                                             <span>{isRTL ? 'شيت الحضور' : 'Attendance'}</span>
                                                         </span>
                                                     </TabsTrigger>
-                                                    {(hasRole('admin') || hasRole('committee_leader') || hasRole('supervisor') || hasRole('head_marketing')) && (
+                                                    {(hasRole('admin') || hasRole('executive') || hasRole('committee_leader') || hasRole('supervisor') || hasRole('head_marketing')) && (
                                                         <TabsTrigger
                                                             value="organizers"
                                                             className="flex-1 sm:flex-initial px-1.5 xs:px-2.5 sm:px-6 py-2 text-[10px] xs:text-xs sm:text-sm font-medium rounded-lg data-[state=active]:bg-primary data-[state=active]:text-primary-foreground transition-all duration-200 text-center whitespace-nowrap"
@@ -2949,7 +2949,7 @@ export default function CourseManagement() {
                                     {/* Scrollable Tabs Content Area */}
                                     <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-muted/5 dark:bg-muted/10">
                                         {/* Certificates Section */}
-                                        {selectedCourse?.has_certificates && (hasRole('admin') || hasRole('committee_leader') || hasRole('head_marketing') || detailsOrganizers.some(o => o.volunteer_id === user?.id)) && (
+                                        {selectedCourse?.has_certificates && (hasRole('admin') || hasRole('executive') || hasRole('committee_leader') || hasRole('head_marketing') || detailsOrganizers.some(o => o.volunteer_id === user?.id)) && (
                                             <Card className="border-primary/20 bg-primary/5 dark:bg-primary/10 mb-4 shadow-sm">
                                                 <CardContent className="p-4">
                                                     <h3 className="font-semibold text-sm mb-3 flex items-center gap-2 text-primary">
@@ -3492,7 +3492,7 @@ export default function CourseManagement() {
                                 )}
                             </div>
                         </TabsContent>
-                        {(hasRole('admin') || hasRole('committee_leader') || hasRole('supervisor') || hasRole('head_marketing')) && (
+                        {(hasRole('admin') || hasRole('executive') || hasRole('committee_leader') || hasRole('supervisor') || hasRole('head_marketing')) && (
                             <TabsContent value="organizers" className="space-y-4 py-4">
                                 <Card>
                                     <CardHeader className="pb-3">

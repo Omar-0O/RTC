@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useBranch } from '@/contexts/BranchContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -35,7 +36,7 @@ import { downloadCsv as saveCsv } from '@/utils/csv';
 import type { SpreadsheetRow } from '@/utils/spreadsheetSecurity';
 import { toSafeExternalUrl } from '@/utils/safeUrls';
 
-const ETHICS_COMMITTEE_ID = '722d7feb-0b46-48a8-8652-75c1e1a8487a';
+const FALLBACK_ETHICS_COMMITTEE_NAME = 'Ethics';
 
 interface EthicsCall {
     id: string;
@@ -96,7 +97,10 @@ const getErrorMessage = (error: unknown, fallback: string): string => {
 
 export default function CallsManagement() {
     const { user } = useAuth();
+    const { activeBranch, canViewAllBranches, userBranchId } = useBranch();
     const { t, isRTL, language } = useLanguage();
+    const branchFilter = canViewAllBranches ? (activeBranch?.id ?? null) : null;
+    const writeBranchId = activeBranch?.id || userBranchId || undefined;
 
     const [calls, setCalls] = useState<EthicsCall[]>([]);
     const [loading, setLoading] = useState(true);
@@ -134,10 +138,16 @@ export default function CallsManagement() {
     const fetchCalls = useCallback(async () => {
         setLoading(true);
         try {
-            const { data, error } = await supabase
+            let query = supabase
                 .from('ethics_calls')
                 .select('*, participants_count:ethics_calls_participants(count)')
                 .order('date', { ascending: false });
+
+            if (branchFilter) {
+                query = query.eq('branch_id', branchFilter);
+            }
+
+            const { data, error } = await query;
 
             if (error) throw error;
 
@@ -151,17 +161,21 @@ export default function CallsManagement() {
         } finally {
             setLoading(false);
         }
-    }, [isRTL]);
+    }, [branchFilter, isRTL]);
 
     const fetchVolunteers = useCallback(async () => {
-        const { data } = await supabase
+        let query = supabase
             .from('profiles')
             .select('id, full_name, phone, avatar_url')
             .neq('email', 'Medaniparticipations@rtc.org')
             .neq('email', 'kiosk@rtc.internal')
             .order('full_name');
+        if (branchFilter) {
+            query = query.eq('branch_id', branchFilter);
+        }
+        const { data } = await query;
         if (data) setVolunteers(data);
-    }, []);
+    }, [branchFilter]);
 
     useEffect(() => {
         fetchCalls();
@@ -211,13 +225,24 @@ export default function CallsManagement() {
     };
 
     const getEthicsActivityTypeId = async () => {
-        const { data } = await supabase
+        let query = supabase
             .from('activity_types')
             .select('id')
-            .eq('name', 'Ethics Publishing')
-            .maybeSingle();
+            .eq('name', 'Ethics Publishing');
+        if (writeBranchId) query = query.eq('branch_id', writeBranchId);
+        const { data } = await query.limit(1).maybeSingle();
 
         return data?.id;
+    };
+
+    const getEthicsCommitteeId = async () => {
+        let query = supabase
+            .from('committees')
+            .select('id')
+            .or(`name.ilike.%${FALLBACK_ETHICS_COMMITTEE_NAME}%,name_ar.ilike.%أخلاق%`);
+        if (writeBranchId) query = query.eq('branch_id', writeBranchId);
+        const { data } = await query.limit(1).maybeSingle();
+        return data?.id ?? null;
     };
 
 
@@ -242,6 +267,12 @@ export default function CallsManagement() {
             return;
         }
 
+        const ethicsCommitteeId = await getEthicsCommitteeId();
+        if (!ethicsCommitteeId) {
+            toast.error(isRTL ? 'خطأ: لم يتم العثور على لجنة الأخلاق للفرع' : 'Error: Ethics committee not found for this branch');
+            return;
+        }
+
         const submissions: Json = validParticipants.map(participant => {
             // Points calculation: 10 if wore_vest, 5 otherwise (or as user requested "calculate based on that")
             // I'm setting: With Vest = 10, Without Vest = 5.
@@ -250,7 +281,7 @@ export default function CallsManagement() {
             return {
                 volunteer_id: participant.volunteer_id,
                 activity_type_id: activityTypeId,
-                committee_id: ETHICS_COMMITTEE_ID,
+                committee_id: ethicsCommitteeId,
                 status: 'approved' as const,
                 points_awarded: points,
                 submitted_at: new Date().toISOString(),
@@ -294,7 +325,8 @@ export default function CallsManagement() {
                     calls_count: formData.calls_count || 0,
                     accepted_count: formData.accepted_count || 0,
                     drive_link: driveLink,
-                    created_by: user?.id
+                    created_by: user?.id,
+                    branch_id: writeBranchId,
                 })
                 .select()
                 .single();

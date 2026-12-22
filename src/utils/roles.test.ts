@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
+  ADMIN_ASSIGNABLE_ROLES,
   ALL_ASSIGNABLE_ROLES,
   BRANCH_DELEGATED_ROLES,
+  canManageTargetUser,
   canManageUserRoles,
   canModifyTargetUserRole,
   getAssignableRoles,
@@ -38,8 +40,8 @@ describe('roles utility', () => {
       expect(getRoleLabel('admin', true)).toBe('مسؤول');
       expect(getRoleLabel('supervisor', true)).toBe('هيد الفرع');
       expect(getRoleLabel('committee_leader', true)).toBe('هيد اللجنة');
-      expect(getRoleLabel('branch_admin', true)).toBe('مسؤول الفرع');
-      expect(getRoleLabel('executive', true)).toBe('تنفيذي');
+      expect(getRoleLabel('branch_admin', true)).toBe('أدمن الفرع');
+      expect(getRoleLabel('executive', true)).toBe('المدير الفني');
       expect(getRoleLabel('hr', true)).toBe('HR');
     });
 
@@ -49,7 +51,7 @@ describe('roles utility', () => {
       expect(getRoleLabel('supervisor', false)).toBe('Head of Branch');
       expect(getRoleLabel('committee_leader', false)).toBe('Committee Head');
       expect(getRoleLabel('branch_admin', false)).toBe('Branch Admin');
-      expect(getRoleLabel('executive', false)).toBe('Executive');
+      expect(getRoleLabel('executive', false)).toBe('Technical Director');
       expect(getRoleLabel('hr', false)).toBe('HR');
     });
 
@@ -78,6 +80,11 @@ describe('roles utility', () => {
         roles: ['branch_admin'],
         branchId: branchA,
       };
+      const executive: RequesterContext = {
+        id: 'exec-1',
+        roles: ['executive'],
+        branchId: branchA,
+      };
       const globalAdmin: RequesterContext = {
         id: 'admin-1',
         roles: ['admin'],
@@ -94,6 +101,12 @@ describe('roles utility', () => {
       expect(() => assertCanAssignRole(branchAdmin, 'head_hr')).toThrow(/only global admins/);
       expect(() => assertCanAssignRole(branchAdmin, 'supervisor')).toThrow(/only global admins/);
       expect(() => assertCanAssignRole(branchAdmin, 'admin')).toThrow(/only global admins/);
+      expect(() => assertCanAssignRole(executive, 'admin')).toThrow(/only admins can assign/);
+      expect(() => assertCanAssignRole(executive, 'executive')).toThrow(/only admins can assign/);
+      expect(() => assertCanAssignRole(executive, 'branch_admin')).not.toThrow();
+      expect(() => assertCanAssignRole(executive, 'supervisor')).not.toThrow();
+      expect(() => assertCanAssignRole(executive, 'head_hr')).not.toThrow();
+      expect(() => assertCanAssignRole(globalAdmin, 'executive')).not.toThrow();
       expect(() => assertCanAssignRole(globalAdmin, 'admin')).not.toThrow();
     });
 
@@ -117,20 +130,46 @@ describe('roles utility', () => {
         expect(canModifyTargetUserRole(actor, 'branch_admin')).toBe(false);
         expect(canModifyTargetUserRole(actor, 'head_hr')).toBe(false);
         expect(canModifyTargetUserRole(actor, 'supervisor')).toBe(false);
+        expect(canManageTargetUser(actor, 'admin')).toBe(false);
+        expect(canManageTargetUser(actor, 'executive')).toBe(false);
+        expect(canManageTargetUser(actor, 'volunteer')).toBe(true);
       }
 
-      for (const actor of ['admin', 'executive'] as const) {
-        expect(canManageUserRoles(actor)).toBe(true);
-        expect(getAssignableRoles(actor)).toEqual(ALL_ASSIGNABLE_ROLES);
-        expect(canModifyTargetUserRole(actor, 'branch_admin')).toBe(true);
-        expect(canModifyTargetUserRole(actor, 'head_marketing')).toBe(true);
-      }
+      expect(canManageUserRoles('admin')).toBe(true);
+      expect(getAssignableRoles('admin')).toEqual(ADMIN_ASSIGNABLE_ROLES);
+      expect(ADMIN_ASSIGNABLE_ROLES).toContain('executive');
+      expect(ADMIN_ASSIGNABLE_ROLES).not.toContain('admin');
+      expect(canModifyTargetUserRole('admin', 'executive')).toBe(true);
+      expect(canModifyTargetUserRole('admin', 'branch_admin')).toBe(true);
+      expect(canManageTargetUser('admin', 'executive')).toBe(true);
+      expect(canManageTargetUser('admin', 'branch_admin')).toBe(true);
+      expect(canManageTargetUser('admin', 'admin')).toBe(false);
+
+      expect(canManageUserRoles('executive')).toBe(true);
+      expect(getAssignableRoles('executive')).toEqual(ALL_ASSIGNABLE_ROLES);
+      expect(ALL_ASSIGNABLE_ROLES).not.toContain('executive');
+      expect(ALL_ASSIGNABLE_ROLES).not.toContain('admin');
+      expect(canModifyTargetUserRole('executive', 'branch_admin')).toBe(true);
+      expect(canModifyTargetUserRole('executive', 'head_marketing')).toBe(true);
+      expect(canModifyTargetUserRole('executive', 'admin')).toBe(false);
+      expect(canModifyTargetUserRole('executive', 'executive')).toBe(false);
+      expect(canManageTargetUser('executive', 'branch_admin')).toBe(true);
+      expect(canManageTargetUser('executive', 'supervisor')).toBe(true);
+      expect(canManageTargetUser('executive', 'head_hr')).toBe(true);
+      expect(canManageTargetUser('executive', 'volunteer')).toBe(true);
+      expect(canManageTargetUser('executive', 'admin')).toBe(false);
+      expect(canManageTargetUser('executive', 'executive')).toBe(false);
 
       for (const actor of ['volunteer', 'committee_leader', 'hr'] as const) {
         expect(canManageUserRoles(actor)).toBe(false);
         expect(getAssignableRoles(actor)).toEqual(['volunteer']);
         expect(canModifyTargetUserRole(actor, 'volunteer')).toBe(false);
       }
+      expect(canManageTargetUser('hr', 'admin')).toBe(false);
+      expect(canManageTargetUser('hr', 'executive')).toBe(false);
+      expect(canManageTargetUser('hr', 'volunteer')).toBe(true);
+      expect(canManageTargetUser('volunteer', 'volunteer')).toBe(false);
+      expect(canManageTargetUser('committee_leader', 'volunteer')).toBe(false);
     });
 
     it('prevents volunteers and cross-branch or lower-role managers from managing protected targets', () => {
@@ -144,6 +183,11 @@ describe('roles utility', () => {
         roles: ['committee_leader'],
         branchId: branchA,
       };
+      const executiveRequester: RequesterContext = {
+        id: 'exec-1',
+        roles: ['executive'],
+        branchId: branchA,
+      };
       const hrRequester: RequesterContext = {
         id: 'hr-1',
         roles: ['hr'],
@@ -154,6 +198,18 @@ describe('roles utility', () => {
         id: 'admin-target',
         roles: ['admin'],
         branchId: branchA,
+        isAshbal: false,
+      };
+      const executiveTarget: TargetContext = {
+        id: 'exec-target',
+        roles: ['executive'],
+        branchId: branchA,
+        isAshbal: false,
+      };
+      const branchAdminOtherBranch: TargetContext = {
+        id: 'badmin-other-branch',
+        roles: ['branch_admin'],
+        branchId: branchB,
         isAshbal: false,
       };
       const peerLeaderTarget: TargetContext = {
@@ -177,12 +233,17 @@ describe('roles utility', () => {
 
       expect(() => assertCanCreateUsers(volunteerRequester)).toThrow(/user creation access required/);
       expect(() => assertCanManageTarget(volunteerRequester, sameBranchVolunteer)).toThrow(/user creation access required/);
-      expect(() => assertCanManageTarget(committeeLeaderRequester, adminTarget)).toThrow(/only global admins/);
+      expect(() => assertCanManageTarget(committeeLeaderRequester, adminTarget)).toThrow(/only admins can manage/);
       expect(() => assertCanManageTarget(committeeLeaderRequester, peerLeaderTarget)).toThrow(/only branch or HR managers/);
       expect(() => assertCanManageTarget(committeeLeaderRequester, otherBranchVolunteer)).toThrow(/outside your branch scope/);
       expect(() => assertCanManageTarget(committeeLeaderRequester, sameBranchVolunteer)).not.toThrow();
       expect(() => assertCanManageTarget(hrRequester, peerLeaderTarget)).not.toThrow();
-      expect(() => assertCanManageTarget(hrRequester, adminTarget)).toThrow(/only global admins/);
+      expect(() => assertCanManageTarget(hrRequester, adminTarget)).toThrow(/only admins can manage/);
+      expect(() => assertCanManageTarget(hrRequester, executiveTarget)).toThrow(/only admins can manage/);
+      expect(() => assertCanManageTarget(executiveRequester, adminTarget)).toThrow(/only admins can manage/);
+      expect(() => assertCanManageTarget(executiveRequester, executiveTarget)).toThrow(/only admins can manage/);
+      expect(() => assertCanManageTarget(executiveRequester, otherBranchVolunteer)).not.toThrow();
+      expect(() => assertCanManageTarget(executiveRequester, branchAdminOtherBranch)).not.toThrow();
     });
 
     it('validates role normalization strictly', () => {

@@ -1,12 +1,12 @@
 import { supabase } from '@/integrations/supabase/client';
 import type { Database } from '@/integrations/supabase/types';
 
-export const REPORT_PROFILE_COLUMNS = 'id, full_name, full_name_ar, email, phone, total_points, level, committee_id, attended_mini_camp, attended_camp';
-export const REPORT_COMMITTEE_COLUMNS = 'id, name, name_ar';
-export const REPORT_ACTIVITY_TYPE_COLUMNS = 'id, name, name_ar, points';
+export const REPORT_PROFILE_COLUMNS = 'id, full_name, full_name_ar, email, phone, total_points, level, committee_id, branch_id, attended_mini_camp, attended_camp';
+export const REPORT_COMMITTEE_COLUMNS = 'id, name, name_ar, branch_id';
+export const REPORT_ACTIVITY_TYPE_COLUMNS = 'id, name, name_ar, points, branch_id';
 export const REPORT_USER_ROLE_COLUMNS = 'user_id, role';
-export const REPORT_TRAINER_COLUMNS = 'id, user_id, name_en, name_ar, phone';
-export const REPORT_ACTIVITY_SUBMISSION_COLUMNS = 'id, volunteer_id, status, points_awarded, submitted_at, activity_type_id, location, wore_vest, committee_id, description, proof_url, participants_count, reviewed_by, reviewed_at, rejection_reason, created_at, participant_type, guest_name, guest_phone, trainer_id';
+export const REPORT_TRAINER_COLUMNS = 'id, user_id, name_en, name_ar, phone, branch_id';
+export const REPORT_ACTIVITY_SUBMISSION_COLUMNS = 'id, volunteer_id, status, points_awarded, submitted_at, activity_type_id, location, wore_vest, committee_id, branch_id, description, proof_url, participants_count, reviewed_by, reviewed_at, rejection_reason, created_at, participant_type, guest_name, guest_phone, trainer_id';
 
 export type ReportActivitySubmission = Pick<
   Database['public']['Tables']['activity_submissions']['Row'],
@@ -19,6 +19,7 @@ export type ReportActivitySubmission = Pick<
   | 'location'
   | 'wore_vest'
   | 'committee_id'
+  | 'branch_id'
   | 'description'
   | 'proof_url'
   | 'participants_count'
@@ -32,11 +33,17 @@ export type ReportActivitySubmission = Pick<
   | 'trainer_id'
 >;
 
-export async function fetchAllReportActivitySubmissions(pageSize = 1000) {
-  const firstPageRes = await supabase
+export async function fetchAllReportActivitySubmissions(pageSize = 1000, branchId?: string | null) {
+  let firstQuery = supabase
     .from('activity_submissions')
     .select(REPORT_ACTIVITY_SUBMISSION_COLUMNS, { count: 'exact' })
     .range(0, pageSize - 1);
+
+  if (branchId) {
+    firstQuery = firstQuery.eq('branch_id', branchId);
+  }
+
+  const firstPageRes = await firstQuery;
 
   if (firstPageRes.error) {
     return {
@@ -55,12 +62,16 @@ export async function fetchAllReportActivitySubmissions(pageSize = 1000) {
   const pagePromises = [];
   for (let from = firstBatch.length; from < totalCount; from += pageSize) {
     const to = Math.min(from + pageSize - 1, totalCount - 1);
-    pagePromises.push(
-      supabase
-        .from('activity_submissions')
-        .select(REPORT_ACTIVITY_SUBMISSION_COLUMNS)
-        .range(from, to),
-    );
+    let pageQuery = supabase
+      .from('activity_submissions')
+      .select(REPORT_ACTIVITY_SUBMISSION_COLUMNS)
+      .range(from, to);
+
+    if (branchId) {
+      pageQuery = pageQuery.eq('branch_id', branchId);
+    }
+
+    pagePromises.push(pageQuery);
   }
 
   const results = await Promise.all(pagePromises);

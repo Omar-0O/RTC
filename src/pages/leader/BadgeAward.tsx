@@ -97,7 +97,7 @@ export default function BadgeAward({ committeeId: propCommitteeId }: BadgeAwardP
                 .order('full_name');
 
             // If not admin/HR/supervisor, restrict to committee
-            if (!hasRole('admin') && !hasRole('head_hr') && !hasRole('hr') && !hasRole('supervisor')) {
+            if (!hasRole('admin') && !hasRole('executive') && !hasRole('head_hr') && !hasRole('hr') && !hasRole('supervisor')) {
                 profilesQuery = profilesQuery.eq('committee_id', committeeId);
             }
 

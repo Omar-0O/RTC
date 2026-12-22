@@ -1,43 +1,48 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useBranch } from '@/contexts/BranchContext';
 import Members from '@/pages/leader/Members';
 import { supabase } from '@/integrations/supabase/client';
 import { Loader2 } from 'lucide-react';
 
 export default function QuranMembers() {
     const { profile } = useAuth();
+    const { activeBranch, branches, canViewAllBranches, userBranchId } = useBranch();
     const [quranCommitteeId, setQuranCommitteeId] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
 
+    const targetBranchId = canViewAllBranches
+        ? (activeBranch?.id || branches.find((b) => b.is_default)?.id || branches[0]?.id || null)
+        : (userBranchId || profile?.branch_id || null);
+
     useEffect(() => {
         const fetchQuranCommitteeId = async () => {
-            if (profile?.committee_id) {
+            setLoading(true);
+            if (!canViewAllBranches && profile?.committee_id) {
                 setQuranCommitteeId(profile.committee_id);
                 setLoading(false);
                 return;
             }
 
             try {
-                // Try English name
-                let { data } = await supabase
+                let enQuery = supabase
                     .from('committees')
                     .select('id')
-                    .ilike('name', '%Quran%')
-                    .maybeSingle();
+                    .ilike('name', '%Quran%');
+                if (targetBranchId) enQuery = enQuery.eq('branch_id', targetBranchId);
+                let { data } = await enQuery.limit(1).maybeSingle();
 
-                // If not found, try Arabic name
                 if (!data) {
-                    const { data: arData } = await supabase
+                    let arQuery = supabase
                         .from('committees')
                         .select('id')
-                        .ilike('name_ar', '%قرآن%')
-                        .maybeSingle();
+                        .ilike('name_ar', '%قرآن%');
+                    if (targetBranchId) arQuery = arQuery.eq('branch_id', targetBranchId);
+                    const { data: arData } = await arQuery.limit(1).maybeSingle();
                     if (arData) data = arData;
                 }
 
-                if (data) {
-                    setQuranCommitteeId(data.id);
-                }
+                setQuranCommitteeId(data?.id ?? null);
             } catch (error) {
                 console.error('Error fetching Quran committee ID:', error);
             } finally {
@@ -46,7 +51,7 @@ export default function QuranMembers() {
         };
 
         fetchQuranCommitteeId();
-    }, [profile?.committee_id]);
+    }, [canViewAllBranches, profile?.committee_id, targetBranchId]);
 
     if (loading) {
         return (

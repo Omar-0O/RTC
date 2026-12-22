@@ -29,8 +29,8 @@ const ROLE_LABELS: Record<UserRole, { ar: string; en: string }> = {
   committee_leader: { ar: 'هيد اللجنة', en: 'Committee Head' },
   supervisor: { ar: 'هيد الفرع', en: 'Head of Branch' },
   admin: { ar: 'مسؤول', en: 'Admin' },
-  executive: { ar: 'تنفيذي', en: 'Executive' },
-  branch_admin: { ar: 'مسؤول الفرع', en: 'Branch Admin' },
+  executive: { ar: 'المدير الفني', en: 'Technical Director' },
+  branch_admin: { ar: 'أدمن الفرع', en: 'Branch Admin' },
   hr: { ar: 'HR', en: 'HR' },
   head_hr: { ar: 'هيد HR', en: 'Head HR' },
   head_caravans: { ar: 'هيد لجنة القوافل', en: 'Head of Caravans' },
@@ -77,8 +77,28 @@ export const ALL_ASSIGNABLE_ROLES: readonly UserRole[] = [
   'marketing_member',
 ];
 
+export const ADMIN_ASSIGNABLE_ROLES: readonly UserRole[] = [
+  'volunteer',
+  'executive',
+  'branch_admin',
+  'supervisor',
+  'committee_leader',
+  'hr',
+  'head_hr',
+  'head_caravans',
+  'head_events',
+  'head_ethics',
+  'head_quran',
+  'head_marketing',
+  'head_ashbal',
+  'head_production',
+  'head_fourth_year',
+  'marketing_member',
+];
+
 const GLOBAL_ROLE_MANAGERS: readonly UserRole[] = ['admin', 'executive'];
 const BRANCH_ROLE_MANAGERS: readonly UserRole[] = ['branch_admin', 'head_hr', 'supervisor'];
+const USER_ACCOUNT_MANAGERS: readonly UserRole[] = ['branch_admin', 'head_hr', 'supervisor', 'hr'];
 
 /**
  * Returns whether an actor with `actorRole` is permitted to assign user roles.
@@ -91,7 +111,10 @@ export function canManageUserRoles(actorRole: UserRole): boolean {
  * Returns the list of target roles that `actorRole` may assign, matching RLS boundaries.
  */
 export function getAssignableRoles(actorRole: UserRole): readonly UserRole[] {
-  if (GLOBAL_ROLE_MANAGERS.includes(actorRole)) {
+  if (actorRole === 'admin') {
+    return ADMIN_ASSIGNABLE_ROLES;
+  }
+  if (actorRole === 'executive') {
     return ALL_ASSIGNABLE_ROLES;
   }
   if (BRANCH_ROLE_MANAGERS.includes(actorRole)) {
@@ -104,11 +127,30 @@ export function getAssignableRoles(actorRole: UserRole): readonly UserRole[] {
  * Returns whether `actorRole` can change the role of a target user currently holding `currentTargetRole`.
  */
 export function canModifyTargetUserRole(actorRole: UserRole, currentTargetRole: UserRole): boolean {
-  if (GLOBAL_ROLE_MANAGERS.includes(actorRole)) {
+  if (actorRole === 'admin') {
     return true;
+  }
+  if (actorRole === 'executive') {
+    return currentTargetRole !== 'admin' && currentTargetRole !== 'executive';
   }
   if (BRANCH_ROLE_MANAGERS.includes(actorRole)) {
     return BRANCH_DELEGATED_ROLES.includes(currentTargetRole);
+  }
+  return false;
+}
+
+/**
+ * Returns whether `actorRole` can edit, dismiss, customize, or delete an account holding `targetRole`.
+ */
+export function canManageTargetUser(actorRole: UserRole, targetRole: UserRole): boolean {
+  if (actorRole === 'admin') {
+    return targetRole !== 'admin';
+  }
+  if (actorRole === 'executive') {
+    return targetRole !== 'admin' && targetRole !== 'executive';
+  }
+  if (USER_ACCOUNT_MANAGERS.includes(actorRole)) {
+    return targetRole !== 'admin' && targetRole !== 'executive';
   }
   return false;
 }

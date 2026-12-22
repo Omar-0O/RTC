@@ -508,11 +508,13 @@ export default function CaravanManagement() {
     };
 
     const fetchCaravansCommittee = async () => {
-        const { data, error } = await supabase
+        const targetBranchId = activeBranch?.id || userProfile?.branch_id || null;
+        let query = supabase
             .from('committees')
             .select('id')
-            .ilike('name', 'Caravans') // Match name used in migration
-            .maybeSingle();
+            .ilike('name', 'Caravans');
+        if (targetBranchId) query = query.eq('branch_id', targetBranchId);
+        const { data, error } = await query.limit(1).maybeSingle();
         if (error) {
             console.error('Error fetching Caravans committee:', error);
             return;
@@ -597,29 +599,28 @@ export default function CaravanManagement() {
 
     // Helper to get or create 'Caravan' activity type
     const ensureCaravanActivityType = async () => {
-        // 1. Try to find existing 'Caravan' activity
-
-        const { data: existing } = await supabase
+        const targetBranchId = activeBranch?.id || userProfile?.branch_id || null;
+        let query = supabase
             .from('activity_types')
             .select('id')
-            .ilike('name', 'Caravan')
-            .maybeSingle();
+            .ilike('name', 'Caravan');
+        if (targetBranchId) query = query.eq('branch_id', targetBranchId);
+
+        const { data: existing } = await query.limit(1).maybeSingle();
 
         if (existing) return existing.id;
 
-        // 2. Create if not exists
-        // 2. Create if not exists
         const { data: newActivity, error } = await supabase
             .from('activity_types')
             .insert({
                 name: 'Caravan',
                 name_ar: 'قافلة',
-                category: 'community_service', // Assuming this category exists or is valid text
                 description: 'Participation in a caravan',
                 description_ar: 'المشاركة في قافلة',
                 points: 5,
                 mode: 'group',
-                committee_id: caravansCommitteeId, // Assign to Caravans committee
+                committee_id: caravansCommitteeId,
+                branch_id: targetBranchId || undefined,
             })
             .select()
             .single();

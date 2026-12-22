@@ -216,7 +216,7 @@ export default function Auth() {
 
         const destination = isKioskUser
           ? '/field-logging'
-          : userRoles.includes('admin')
+          : (userRoles.includes('admin') || userRoles.includes('executive'))
             ? '/admin'
             : userRoles.includes('supervisor')
               ? '/supervisor'

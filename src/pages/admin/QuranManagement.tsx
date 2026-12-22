@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { useBranch } from '@/contexts/BranchContext';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import {
@@ -80,6 +81,9 @@ const getErrorMessage = (error: unknown, fallback: string): string => {
 export default function QuranManagement() {
     const navigate = useNavigate();
     const { isRTL } = useLanguage();
+    const { activeBranch, canViewAllBranches, userBranchId } = useBranch();
+    const branchFilter = canViewAllBranches ? (activeBranch?.id ?? null) : null;
+    const writeBranchId = activeBranch?.id || userBranchId || undefined;
     const [beneficiaries, setBeneficiaries] = useState<Beneficiary[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
@@ -107,10 +111,16 @@ export default function QuranManagement() {
     const fetchBeneficiaries = useCallback(async () => {
         setLoading(true);
         try {
-            const { data, error } = await supabase
+            let query = supabase
                 .from('quran_beneficiaries')
                 .select('*')
                 .order('created_at', { ascending: false });
+
+            if (branchFilter) {
+                query = query.eq('branch_id', branchFilter);
+            }
+
+            const { data, error } = await query;
 
             if (error) throw error;
             setBeneficiaries((data as unknown as Beneficiary[]) || []);
@@ -120,7 +130,7 @@ export default function QuranManagement() {
         } finally {
             setLoading(false);
         }
-    }, [isRTL]);
+    }, [branchFilter, isRTL]);
 
     useEffect(() => {
         fetchBeneficiaries();
@@ -230,7 +240,7 @@ export default function QuranManagement() {
             } else {
                 const { data, error } = await supabase
                     .from('quran_beneficiaries')
-                    .insert(dataToSave)
+                    .insert({ ...dataToSave, branch_id: writeBranchId })
                     .select('id')
                     .single();
 

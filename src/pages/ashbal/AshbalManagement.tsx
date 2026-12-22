@@ -17,6 +17,7 @@ import { Loader2, Search, UserPlus, MoreHorizontal, User, Mail, Shield, Pencil, 
 import { Dialog, DialogContent, DialogTrigger, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { AddUserForm } from "../admin/AddUserForm";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { useBranch } from "@/contexts/BranchContext";
 import { Progress } from "@/components/ui/progress";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { LevelBadge } from "@/components/ui/level-badge";
@@ -42,7 +43,7 @@ type AshbalUser = Pick<
 >;
 type RpcErrorResponse = { error?: string } | null;
 
-const canManageAshbal = (role: string | null | undefined) => role === "admin" || role === "head_ashbal";
+const canManageAshbal = (role: string | null | undefined) => role === "admin" || role === "executive" || role === "head_ashbal";
 
 const getErrorMessage = (error: unknown, fallback: string): string => {
     if (error instanceof Error) return error.message;
@@ -68,6 +69,8 @@ const getInitials = (name: string | null): string => {
 export default function AshbalManagement() {
     const { isRTL, t } = useLanguage();
     const { user, primaryRole } = useAuth();
+    const { activeBranch, canViewAllBranches } = useBranch();
+    const branchFilter = canViewAllBranches ? (activeBranch?.id ?? null) : null;
     const [loading, setLoading] = useState(true);
     const [users, setUsers] = useState<AshbalUser[]>([]);
     const [searchQuery, setSearchQuery] = useState("");
@@ -83,11 +86,17 @@ export default function AshbalManagement() {
     const fetchAshbalUsers = useCallback(async () => {
         try {
             setLoading(true);
-            const { data, error } = await supabase
+            let query = supabase
                 .from('profiles')
                 .select('id, full_name, email, phone, avatar_url, level, is_ashbal, join_date, created_at, ashbal_status')
                 .eq('is_ashbal', true)
                 .order('created_at', { ascending: false });
+
+            if (branchFilter) {
+                query = query.eq('branch_id', branchFilter);
+            }
+
+            const { data, error } = await query;
 
             if (error) throw error;
             const ashbalUsers = (data || []) as AshbalUser[];
@@ -103,7 +112,7 @@ export default function AshbalManagement() {
         } finally {
             setLoading(false);
         }
-    }, [isRTL]);
+    }, [branchFilter, isRTL]);
 
     useEffect(() => {
         fetchAshbalUsers();
