@@ -72,7 +72,7 @@ type QualityAlertFilter = 'none' | 'no_beneficiaries' | 'overdue' | 'no_organize
 
 export default function CourseReports() {
   const { isRTL, language } = useLanguage();
-  const { activeBranch, branches } = useBranch();
+  const { activeBranch, branches, canViewAllBranches } = useBranch();
   const ar = (arabic: string, english: string) => (isRTL ? arabic : english);
 
   const [courses, setCourses] = useState<CourseReportItem[]>([]);
@@ -92,14 +92,14 @@ export default function CourseReports() {
   const effectiveBranchId = activeBranch?.id ?? null;
 
   const pageTitle = useMemo(() => {
-    const defaultBranch = branches.find((b) => b.is_default);
-    const branchLabelAr = activeBranch?.name_ar || defaultBranch?.name_ar || 'المهندسين';
-    const branchLabelEn = activeBranch?.name || defaultBranch?.name || 'Mohandeseen';
-    if (!activeBranch && branches.length > 1) {
-      return isRTL ? `تقارير كورسات ${branchLabelAr} والفروع` : 'Courses Reports (All Branches)';
+    if (!activeBranch && canViewAllBranches) {
+      return isRTL ? 'تقارير كورسات كل الفروع' : 'All Branches Courses Reports';
     }
+    const defaultBranch = branches.find((b) => b.is_default);
+    const branchLabelAr = activeBranch?.name_ar || defaultBranch?.name_ar || 'الفرع';
+    const branchLabelEn = activeBranch?.name || defaultBranch?.name || 'Branch';
     return isRTL ? `تقارير كورسات ${branchLabelAr}` : `${branchLabelEn} Courses Reports`;
-  }, [activeBranch, branches, isRTL]);
+  }, [activeBranch, branches, canViewAllBranches, isRTL]);
 
   const loadData = useCallback(async () => {
     setLoading(true);

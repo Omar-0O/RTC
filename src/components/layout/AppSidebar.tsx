@@ -65,6 +65,18 @@ export function AppSidebar() {
   const { user, profile, signOut, primaryRole, features = [] } = useAuth();
   const { t, language, setLanguage, isRTL } = useLanguage();
   const { activeBranch, branches, setActiveBranch, canViewAllBranches } = useBranch();
+  const resolvedBranch =
+    activeBranch ??
+    (!canViewAllBranches
+      ? branches.find((b) => b.id === profile?.branch_id) ?? branches.find((b) => b.is_default)
+      : null);
+  const courseReportsTitle = resolvedBranch
+    ? isRTL
+      ? `تقارير كورسات ${resolvedBranch.name_ar}`
+      : `${resolvedBranch.name} Courses Reports`
+    : isRTL
+      ? 'تقارير كورسات كل الفروع'
+      : 'All Branches Courses Reports';
   const { setTheme } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
@@ -172,7 +184,7 @@ export function AppSidebar() {
     { title: t('nav.badges'), url: '/supervisor/badges', icon: Trophy },
     { title: t('nav.reports'), url: '/admin/reports', icon: BarChart3 },
     { title: isRTL ? 'الكورسات' : 'Courses', url: '/courses', icon: Activity },
-    { title: isRTL ? 'تقارير كورسات المهندسين' : 'Courses Reports', url: '/courses/reports', icon: GraduationCap },
+    { title: courseReportsTitle, url: '/courses/reports', icon: GraduationCap },
     { title: isRTL ? 'المدربين' : 'Trainers', url: '/trainers', icon: UserCheck },
     { title: t('nav.logActivity'), url: '/supervisor/activity', icon: ClipboardCheck },
     { title: t('nav.profile'), url: '/supervisor/profile', icon: User },
@@ -190,7 +202,7 @@ export function AppSidebar() {
     { title: t('nav.profile'), url: '/leader/profile', icon: User },
     { title: t('nav.events'), url: '/events', icon: Calendar },
     { title: isRTL ? 'الكورسات' : 'Courses', url: '/courses', icon: Activity },
-    { title: isRTL ? 'تقارير كورسات المهندسين' : 'Courses Reports', url: '/courses/reports', icon: GraduationCap },
+    { title: courseReportsTitle, url: '/courses/reports', icon: GraduationCap },
     { title: isRTL ? 'المدربين' : 'Trainers', url: '/trainers', icon: UserCheck },
     { title: isRTL ? 'كورساتي' : 'My Courses', url: '/my-courses', icon: GraduationCap },
   ];
@@ -216,7 +228,7 @@ export function AppSidebar() {
     { title: t('nav.reports'), url: '/admin/reports', icon: BarChart3 },
     { title: t('nav.caravans'), url: '/caravans', icon: Bus },
     { title: t('nav.courses'), url: '/courses', icon: Activity },
-    { title: isRTL ? 'تقارير كورسات المهندسين' : 'Courses Reports', url: '/courses/reports', icon: GraduationCap },
+    { title: courseReportsTitle, url: '/courses/reports', icon: GraduationCap },
     { title: isRTL ? 'المدربين' : 'Trainers', url: '/trainers', icon: UserCheck },
     { title: t('nav.events'), url: '/events', icon: Calendar },
     { title: t('nav.recentSubmissions'), url: '/admin/submissions', icon: FileCheck },
@@ -298,7 +310,7 @@ export function AppSidebar() {
           { title: t('leader.dashboard'), url: '/leader/committee', icon: Building2 },
           { title: t('leader.members'), url: '/leader/members', icon: Users },
           { title: t('nav.events'), url: '/events', icon: Calendar },
-          { title: isRTL ? 'تقارير كورسات المهندسين' : 'Courses Reports', url: '/courses/reports', icon: GraduationCap },
+          { title: courseReportsTitle, url: '/courses/reports', icon: GraduationCap },
           { title: isRTL ? 'المدربين' : 'Trainers', url: '/trainers', icon: UserCheck },
           { title: t('nav.reports'), url: '/admin/reports', icon: BarChart3 },
           { title: t('nav.logActivity'), url: '/leader/activity', icon: ClipboardCheck },
@@ -358,7 +370,7 @@ export function AppSidebar() {
           { title: t('nav.reports'), url: '/admin/reports', icon: BarChart3 },
           { title: t('nav.caravans'), url: '/caravans', icon: Bus },
           { title: t('nav.courses'), url: '/courses', icon: Activity },
-          { title: isRTL ? `تقارير كورسات ${activeBranch?.name_ar || 'المهندسين'}` : 'Courses Reports', url: '/courses/reports', icon: GraduationCap },
+          { title: courseReportsTitle, url: '/courses/reports', icon: GraduationCap },
           { title: isRTL ? 'المدربين' : 'Trainers', url: '/trainers', icon: UserCheck },
           { title: t('nav.events'), url: '/events', icon: Calendar },
           { title: isRTL ? 'حلقات القرآن' : 'Quran Circles', url: '/admin/quran-circles', icon: Users },
