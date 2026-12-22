@@ -269,9 +269,9 @@ export default function CourseReports() {
         [ar('— منها لم تبدأ بعد', '— Not Started'), kpis.notStartedCourses],
         [ar('كورسات مسجل بها مستفيدون', 'Courses With Beneficiaries'), kpis.coursesWithBeneficiaries],
         [ar('كورسات بدون مستفيدين مسجلين', 'Courses Without Beneficiaries'), kpis.coursesWithoutBeneficiaries],
-        [ar('إجمالي المستفيدين المسجلين', 'Total Registered Beneficiaries'), kpis.totalRegistered],
-        [ar('إجمالي مستفيدي المحاضرات (مسجلين × إجمالي المحاضرات)', 'Total Beneficiary-Lectures (Reg × Total)'), kpis.totalBeneficiaryLectures],
-        [ar('مستفيدي المحاضرات المنفذة فقط (مسجلين × المكتملة)', 'Completed Beneficiary-Lectures (Reg × Done)'), kpis.totalBeneficiaryLecturesCompleted],
+        [ar('إجمالي المستفيدين', 'Total Beneficiaries'), kpis.totalRegistered],
+        [ar('إجمالي مستفيدي المحاضرات (مستفيدين × إجمالي المحاضرات)', 'Total Beneficiary-Lectures (Ben × Total)'), kpis.totalBeneficiaryLectures],
+        [ar('مستفيدي المحاضرات المنفذة فقط (مستفيدين × المكتملة)', 'Completed Beneficiary-Lectures (Ben × Done)'), kpis.totalBeneficiaryLecturesCompleted],
         [ar('إجمالي الحضور الفعلي المسجل', 'Recorded Present Attendance'), kpis.totalPresentAttendance],
         [ar('إجمالي المحاضرات', 'Total Lectures'), kpis.totalLectures],
         [ar('المحاضرات المكتملة', 'Completed Lectures'), kpis.completedLectures],
@@ -301,9 +301,9 @@ export default function CourseReports() {
         ar('الملغاة', 'Cancelled'),
         ar('المتأخرة', 'Overdue'),
         ar('نسبة الإتمام %', 'Completion %'),
-        ar('عدد المسجلين', 'Registered'),
-        ar('مسجلين × إجمالي المحاضرات', 'Reg × Total Lectures'),
-        ar('مسجلين × المحاضرات المكتملة', 'Reg × Done Lectures'),
+        ar('عدد المستفيدين', 'Beneficiaries'),
+        ar('مستفيدين × إجمالي المحاضرات', 'Ben × Total Lectures'),
+        ar('مستفيدين × المحاضرات المكتملة', 'Ben × Done Lectures'),
         ar('الحضور الفعلي', 'Present Attendance'),
         ar('عدد المنظمين', 'Organizers'),
         ar('شهادات؟', 'Certificates'),
@@ -353,8 +353,8 @@ export default function CourseReports() {
         ar('المكتملة', 'Completed'),
         ar('غير المكتملة', 'Incomplete'),
         ar('بدون مستفيدين', 'No Beneficiaries'),
-        ar('المسجلين', 'Registered'),
-        ar('مسجلين × المحاضرات', 'Reg × Lectures'),
+        ar('المستفيدين', 'Beneficiaries'),
+        ar('مستفيدين × المحاضرات', 'Ben × Lectures'),
         ar('المحاضرات المكتملة / الإجمالي', 'Done / Total Lectures'),
         ar('نسبة الإتمام %', 'Completion %'),
       ];
@@ -583,7 +583,7 @@ export default function CourseReports() {
             <Card>
               <CardHeader className="pb-2">
                 <CardDescription className="flex items-center justify-between">
-                  <span>{ar('إجمالي المسجلين', 'Registered')}</span>
+                  <span>{ar('إجمالي المستفيدين', 'Beneficiaries')}</span>
                   <Users className="h-4 w-4 text-blue-500" />
                 </CardDescription>
                 <CardTitle className="text-3xl font-bold text-blue-600 dark:text-blue-400">
@@ -601,7 +601,7 @@ export default function CourseReports() {
             <Card className="border-primary/30 bg-primary/5">
               <CardHeader className="pb-2">
                 <CardDescription className="flex items-center justify-between">
-                  <span>{ar('مسجلين × المحاضرات', 'Reg × Lectures')}</span>
+                  <span>{ar('مستفيدين × المحاضرات', 'Ben × Lectures')}</span>
                   <BarChart3 className="h-4 w-4 text-primary" />
                 </CardDescription>
                 <CardTitle className="text-3xl font-bold text-primary">
@@ -711,7 +711,7 @@ export default function CourseReports() {
                     {ar('مستفيدي المحاضرات حسب اللجنة', 'Beneficiary-Lectures by Committee')}
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    {ar('مقارنة عدد المسجلين ومستفيدي المحاضرات لكل لجنة', 'Registered vs beneficiary-lectures per committee')}
+                    {ar('مقارنة عدد المستفيدين ومستفيدي المحاضرات لكل لجنة', 'Beneficiaries vs beneficiary-lectures per committee')}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="h-[260px]">
@@ -724,13 +724,13 @@ export default function CourseReports() {
                       <Legend />
                       <Bar
                         dataKey="beneficiaryLectures"
-                        name={ar('مسجلين × المحاضرات', 'Reg × Lectures')}
+                        name={ar('مستفيدين × المحاضرات', 'Ben × Lectures')}
                         fill="hsl(var(--primary))"
                         radius={[4, 4, 0, 0]}
                       />
                       <Bar
                         dataKey="registered"
-                        name={ar('المسجلين', 'Registered')}
+                        name={ar('المستفيدين', 'Beneficiaries')}
                         fill="#3b82f6"
                         radius={[4, 4, 0, 0]}
                       />
@@ -742,7 +742,7 @@ export default function CourseReports() {
               <Card>
                 <CardHeader className="pb-2">
                   <CardTitle className="text-base">
-                    {ar('توزيع الكورسات والمسجلين شهرياً', 'Monthly Courses & Registered Trend')}
+                    {ar('توزيع الكورسات والمستفيدين شهرياً', 'Monthly Courses & Beneficiaries Trend')}
                   </CardTitle>
                   <CardDescription className="text-xs">
                     {ar('حسب تاريخ بداية كل كورس', 'Grouped by course start month')}
@@ -764,7 +764,7 @@ export default function CourseReports() {
                       />
                       <Bar
                         dataKey="registered"
-                        name={ar('المسجلين', 'Registered')}
+                        name={ar('المستفيدين', 'Beneficiaries')}
                         fill="#6366f1"
                         radius={[4, 4, 0, 0]}
                       />
@@ -808,8 +808,8 @@ export default function CourseReports() {
                             <TableHead>{ar('البداية', 'Start')}</TableHead>
                             <TableHead>{ar('تتميم المحاضرات', 'Lectures')}</TableHead>
                             <TableHead>{ar('الحالة', 'Status')}</TableHead>
-                            <TableHead className="text-center">{ar('المسجلين', 'Registered')}</TableHead>
-                            <TableHead className="text-center">{ar('مسجلين × محاضرات', 'Reg × Lec')}</TableHead>
+                            <TableHead className="text-center">{ar('المستفيدين', 'Beneficiaries')}</TableHead>
+                            <TableHead className="text-center">{ar('مستفيدين × محاضرات', 'Ben × Lec')}</TableHead>
                             <TableHead className="text-center">{ar('الحضور الفعلي', 'Present')}</TableHead>
                             <TableHead>{ar('تنبيهات', 'Alerts')}</TableHead>
                           </TableRow>
@@ -923,8 +923,8 @@ export default function CourseReports() {
                           <TableHead className="text-center">{ar('المكتملة', 'Completed')}</TableHead>
                           <TableHead className="text-center">{ar('لم تكتمل', 'Incomplete')}</TableHead>
                           <TableHead className="text-center">{ar('بدون مستفيدين', 'No Benef.')}</TableHead>
-                          <TableHead className="text-center">{ar('المسجلين', 'Registered')}</TableHead>
-                          <TableHead className="text-center">{ar('مسجلين × المحاضرات', 'Reg × Lectures')}</TableHead>
+                          <TableHead className="text-center">{ar('المستفيدين', 'Beneficiaries')}</TableHead>
+                          <TableHead className="text-center">{ar('مستفيدين × المحاضرات', 'Ben × Lectures')}</TableHead>
                           <TableHead className="text-center">{ar('تتميم المحاضرات', 'Lectures')}</TableHead>
                         </TableRow>
                       </TableHeader>
@@ -986,8 +986,8 @@ export default function CourseReports() {
                             <TableHead>{ar('المدرب', 'Trainer')}</TableHead>
                             <TableHead className="text-center">{ar('الكورسات', 'Courses')}</TableHead>
                             <TableHead className="text-center">{ar('المحاضرات', 'Lectures')}</TableHead>
-                            <TableHead className="text-center">{ar('المسجلين', 'Reg')}</TableHead>
-                            <TableHead className="text-center">{ar('مسجلين × محاضرات', 'Reg × Lec')}</TableHead>
+                            <TableHead className="text-center">{ar('المستفيدين', 'Ben')}</TableHead>
+                            <TableHead className="text-center">{ar('مستفيدين × محاضرات', 'Ben × Lec')}</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -1027,7 +1027,7 @@ export default function CourseReports() {
                             <TableHead>{ar('القاعة', 'Room')}</TableHead>
                             <TableHead className="text-center">{ar('الكورسات', 'Courses')}</TableHead>
                             <TableHead className="text-center">{ar('المحاضرات', 'Lectures')}</TableHead>
-                            <TableHead className="text-center">{ar('المسجلين', 'Registered')}</TableHead>
+                            <TableHead className="text-center">{ar('المستفيدين', 'Beneficiaries')}</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
