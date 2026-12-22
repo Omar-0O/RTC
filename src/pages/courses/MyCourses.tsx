@@ -29,7 +29,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { toast } from 'sonner';
-import { BookOpen, Calendar, Clock, MapPin, Users, Check, X, Loader2, GraduationCap, Search, UserPlus, Table as TableIcon, Megaphone, Image, FileText, MessageSquare, Pin, RotateCcw, ArrowUpDown } from 'lucide-react';
+import { BookOpen, Calendar, Clock, MapPin, Users, Check, X, Loader2, GraduationCap, Search, UserPlus, Table as TableIcon, Megaphone, Image, FileText, MessageSquare, Pin, RotateCcw, ArrowUpDown, ClipboardCheck, History } from 'lucide-react';
 import { MonthPicker } from '@/components/ui/calendar';
 import {
     Popover,
@@ -200,6 +200,11 @@ export default function MyCourses() {
     const [isMarketer] = useState(true);
     const [activeTab, setActiveTab] = useState('beneficiaries');
     const [beneficiaryTabSearch, setBeneficiaryTabSearch] = useState('');
+    const [attendanceSearch, setAttendanceSearch] = useState('');
+    const [selectedAttendanceLectureId, setSelectedAttendanceLectureId] = useState<string>('');
+    const [savingAttendanceKey, setSavingAttendanceKey] = useState<string | null>(null);
+    const [addingBeneficiary, setAddingBeneficiary] = useState(false);
+    const beneficiaryNameInputRef = useRef<HTMLInputElement | null>(null);
     const [showAddForm, setShowAddForm] = useState(false);
     const [isEditStudentDialogOpen, setIsEditStudentDialogOpen] = useState(false);
     const [historyStudent, setHistoryStudent] = useState<CourseBeneficiary | null>(null);
@@ -321,15 +326,28 @@ export default function MyCourses() {
         setSelectedCourse(course);
         setIsDetailsOpen(true);
         setCourseAds([]);
+        setBeneficiaryTabSearch('');
+        setAttendanceSearch('');
         // All branch volunteers have full organizer access
         setActiveTab(tab);
 
         try {
             const details = await getCourseDetails(course.id);
+            const loadedLectures = details.lectures as CourseLecture[];
             setCourseAds(details.ads as unknown as CourseAd[]);
-            setLectures(details.lectures as CourseLecture[]);
+            setLectures(loadedLectures);
             setBeneficiaries(details.beneficiaries as CourseBeneficiary[]);
             setAttendanceData(details.attendanceByLecture as Record<string, Attendance[]>);
+
+            // Auto-select the latest open non-cancelled lecture for 1-tap mobile attendance
+            const openNonCancelled = loadedLectures.filter(
+                (l) => l.status !== 'cancelled' && (l.status === 'completed' || isLectureOpen(l.date))
+            );
+            const defaultLecture =
+                openNonCancelled[openNonCancelled.length - 1] ||
+                loadedLectures.find((l) => l.status !== 'cancelled') ||
+                loadedLectures[0];
+            setSelectedAttendanceLectureId(defaultLecture?.id || '');
         } catch (error) {
             console.error('Error fetching course details:', error);
             toast.error(isRTL ? 'فشل في تحميل تفاصيل الكورس' : 'Failed to fetch course details');
@@ -446,6 +464,10 @@ export default function MyCourses() {
             return;
         }
 
+        const key = `${lectureId}:${beneficiary.phone}`;
+        if (savingAttendanceKey === key) return;
+        setSavingAttendanceKey(key);
+
         const existingAttendance = attendanceData[lectureId]?.find(a => a.student_phone === beneficiary.phone);
 
         try {
@@ -470,6 +492,8 @@ export default function MyCourses() {
         } catch (error) {
             console.error('Error toggling attendance:', error);
             toast.error(isRTL ? 'فشل تحديث الحضور' : 'Failed to update attendance');
+        } finally {
+            setSavingAttendanceKey((prev) => (prev === key ? null : prev));
         }
     };
 
@@ -696,8 +720,9 @@ export default function MyCourses() {
     };
 
     // Beneficiary CRUD
-    const addBeneficiary = async () => {
-        if (!selectedCourse) return;
+    const addBeneficiary = async (e?: React.FormEvent) => {
+        if (e) e.preventDefault();
+        if (!selectedCourse || addingBeneficiary) return;
         const validationError = validateCourseBeneficiary(
             newBeneficiary.name,
             newBeneficiary.phone,
@@ -708,14 +733,18 @@ export default function MyCourses() {
             toast.error(validationError);
             return;
         }
+        setAddingBeneficiary(true);
         try {
             const beneficiary = await addCourseBeneficiary(selectedCourse.id, user?.id, newBeneficiary);
             setBeneficiaries((previous) => [...previous, beneficiary as CourseBeneficiary]);
             setNewBeneficiary({ name: "", phone: "", national_id: "" });
             toast.success(isRTL ? "تم إضافة المستفيد" : "Beneficiary added");
+            setTimeout(() => beneficiaryNameInputRef.current?.focus(), 0);
         } catch (error: unknown) {
             console.error("Error adding beneficiary:", error);
             toast.error(getErrorMessage(error, isRTL, isRTL ? "فشل إضافة المستفيد" : "Failed to add beneficiary"));
+        } finally {
+            setAddingBeneficiary(false);
         }
     };
 
@@ -1145,16 +1174,28 @@ export default function MyCourses() {
                                             />
                                         </div>
                                     </div>
-                                    <Button
-                                        type="button"
-                                        variant="secondary"
-                                        size="sm"
-                                        onClick={() => openCourseDetails(course)}
-                                        className="w-full h-8 sm:h-9 text-xs sm:text-sm font-medium gap-1.5 bg-primary/10 hover:bg-primary/15 text-primary border border-primary/15"
-                                    >
-                                        <BookOpen className="w-3.5 h-3.5 shrink-0" />
-                                        <span className="truncate">{isRTL ? 'التفاصيل والحضور' : 'Details & Attendance'}</span>
-                                    </Button>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <Button
+                                            type="button"
+                                            variant="secondary"
+                                            size="sm"
+                                            onClick={() => openCourseDetails(course, 'beneficiaries')}
+                                            className="w-full h-9 text-xs font-medium gap-1.5 bg-primary/10 hover:bg-primary/15 text-primary border border-primary/15"
+                                        >
+                                            <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                                            <span className="truncate">{isRTL ? 'التفاصيل والحضور' : 'Details & Attendance'}</span>
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => openCourseDetails(course, 'sheet')}
+                                            className="w-full h-9 text-xs font-medium gap-1.5 border-emerald-500/30 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10"
+                                        >
+                                            <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+                                            <span className="truncate">{isRTL ? 'تسجيل الحضور' : 'Take Attendance'}</span>
+                                        </Button>
+                                    </div>
                                 </div>
                             </CardContent>
                         </Card>
@@ -1200,11 +1241,25 @@ export default function MyCourses() {
 
             <Dialog open={isDetailsOpen} onOpenChange={setIsDetailsOpen}>
                 {(() => {
-                    const filteredTabBeneficiaries = beneficiaries.filter(b => 
+                    const indexedBeneficiaries = beneficiaries.map((b, index) => ({
+                        beneficiary: b,
+                        orderNumber: index + 1,
+                    }));
+                    const filteredTabBeneficiaries = indexedBeneficiaries.filter(({ beneficiary: b }) =>
                         b.name.toLowerCase().includes(beneficiaryTabSearch.toLowerCase()) ||
                         b.phone.includes(beneficiaryTabSearch) ||
                         (b.national_id && b.national_id.includes(beneficiaryTabSearch))
                     );
+                    const filteredAttendanceBeneficiaries = indexedBeneficiaries.filter(({ beneficiary: b }) =>
+                        !attendanceSearch.trim() ||
+                        b.name.toLowerCase().includes(attendanceSearch.toLowerCase()) ||
+                        b.phone.includes(attendanceSearch) ||
+                        (b.national_id && b.national_id.includes(attendanceSearch))
+                    );
+                    const activeAttendanceLecture =
+                        lectures.find((l) => l.id === selectedAttendanceLectureId) ||
+                        lectures.find((l) => l.status !== 'cancelled') ||
+                        lectures[0];
                     return (
                         <DialogContent className="w-full h-full sm:w-[calc(100%-1.5rem)] sm:max-w-4xl sm:max-h-[90vh] p-0 overflow-hidden flex flex-col rounded-none sm:rounded-2xl">
                             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full h-full flex flex-col">
@@ -1320,21 +1375,26 @@ export default function MyCourses() {
                                                             </CardTitle>
                                                         </CardHeader>
                                                         <CardContent>
-                                                            <div className="flex flex-col gap-4">
+                                                            <form onSubmit={addBeneficiary} className="flex flex-col gap-4">
                                                                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                                                     <div className="space-y-1">
                                                                         <label className="text-[11px] font-semibold text-muted-foreground">{isRTL ? 'الاسم *' : 'Name *'}</label>
                                                                         <Input
+                                                                            ref={beneficiaryNameInputRef}
                                                                             placeholder={isRTL ? 'الاسم' : 'Name'}
                                                                             value={newBeneficiary.name}
                                                                             onChange={(e) => setNewBeneficiary({ ...newBeneficiary, name: e.target.value })}
-                                                                            className="bg-background"
+                                                                            className="bg-background h-10"
+                                                                            autoComplete="name"
                                                                         />
                                                                     </div>
                                                                     <div className="space-y-1">
                                                                         <label className="text-[11px] font-semibold text-muted-foreground">{isRTL ? 'رقم الهاتف *' : 'Phone *'}</label>
                                                                         <Input
-                                                                            placeholder={isRTL ? 'رقم الهاتف' : 'Phone'}
+                                                                            type="tel"
+                                                                            inputMode="tel"
+                                                                            dir="ltr"
+                                                                            placeholder={isRTL ? '01xxxxxxxxx' : 'Phone'}
                                                                             value={newBeneficiary.phone}
                                                                             onChange={(e) => {
                                                                                 const val = e.target.value;
@@ -1342,37 +1402,50 @@ export default function MyCourses() {
                                                                                     setNewBeneficiary({ ...newBeneficiary, phone: val });
                                                                                 }
                                                                             }}
-                                                                            className="bg-background"
+                                                                            className="bg-background h-10 font-mono"
+                                                                            autoComplete="tel"
                                                                         />
                                                                     </div>
                                                                     <div className="space-y-1">
-                                                                        <label className="text-[11px] font-semibold text-muted-foreground">{isRTL ? 'الرقم القومي' : 'National ID'}</label>
+                                                                        <label className="text-[11px] font-semibold text-muted-foreground">{isRTL ? 'الرقم القومي (اختياري)' : 'National ID (optional)'}</label>
                                                                         <Input
+                                                                            inputMode="numeric"
+                                                                            dir="ltr"
                                                                             placeholder={isRTL ? 'الرقم القومي' : 'National ID'}
                                                                             value={newBeneficiary.national_id}
-                                                                            onChange={(e) => setNewBeneficiary({ ...newBeneficiary, national_id: e.target.value })}
-                                                                            className="bg-background"
+                                                                            onChange={(e) => {
+                                                                                const val = e.target.value;
+                                                                                if (/^[0-9]*$/.test(val)) {
+                                                                                    setNewBeneficiary({ ...newBeneficiary, national_id: val });
+                                                                                }
+                                                                            }}
+                                                                            className="bg-background h-10 font-mono"
                                                                         />
                                                                     </div>
                                                                 </div>
-                                                                <div className="flex justify-end gap-2">
+                                                                <div className="flex flex-col-reverse sm:flex-row justify-end gap-2">
                                                                     <Button
+                                                                        type="button"
                                                                         onClick={() => setShowAddForm(false)}
                                                                         variant="ghost"
-                                                                        size="sm"
+                                                                        className="h-10 sm:h-9 w-full sm:w-auto"
                                                                     >
                                                                         {isRTL ? 'إلغاء' : 'Cancel'}
                                                                     </Button>
                                                                     <Button
-                                                                        onClick={addBeneficiary}
-                                                                        size="sm"
-                                                                        className="bg-primary hover:bg-primary/95 text-primary-foreground font-semibold"
+                                                                        type="submit"
+                                                                        disabled={addingBeneficiary}
+                                                                        className="h-10 sm:h-9 w-full sm:w-auto bg-primary hover:bg-primary/95 text-primary-foreground font-semibold"
                                                                     >
-                                                                        <Plus className="w-4 h-4 ltr:mr-1 rtl:ml-1" />
-                                                                        {isRTL ? 'إضافة' : 'Add'}
+                                                                        {addingBeneficiary ? (
+                                                                            <Loader2 className="w-4 h-4 animate-spin ltr:mr-1.5 rtl:ml-1.5" />
+                                                                        ) : (
+                                                                            <Plus className="w-4 h-4 ltr:mr-1.5 rtl:ml-1.5" />
+                                                                        )}
+                                                                        {isRTL ? 'حفظ وإضافة' : 'Save & Add'}
                                                                     </Button>
                                                                 </div>
-                                                            </div>
+                                                            </form>
                                                         </CardContent>
                                                     </Card>
                                                 )}
@@ -1384,28 +1457,26 @@ export default function MyCourses() {
                                                             {isRTL ? 'لا يوجد مستفيدين' : 'No beneficiaries found'}
                                                         </div>
                                                     ) : (
-                                                        filteredTabBeneficiaries.map((b) => {
+                                                        filteredTabBeneficiaries.map(({ beneficiary: b, orderNumber }) => {
                                                             const stats = getStudentStats(b.phone);
                                                             return (
                                                                 <Card key={b.id} className="border hover:border-primary/20 transition-all bg-card shadow-sm">
-                                                                    <CardContent className="p-4 flex flex-col gap-3">
-                                                                        <div className="flex items-start justify-between">
-                                                                            <div className="flex items-center gap-3">
-                                                                                <Avatar className="h-10 w-10 border border-muted">
-                                                                                    <AvatarFallback className="bg-primary/5 text-primary font-bold text-xs">
-                                                                                        {b.name?.slice(0, 2)}
-                                                                                    </AvatarFallback>
-                                                                                </Avatar>
-                                                                                <div>
-                                                                                    <div className="font-semibold text-xs text-foreground">{b.name}</div>
-                                                                                    <div className="text-[10px] text-muted-foreground mt-0.5 font-mono" dir="ltr">{b.phone}</div>
-                                                                                    {b.national_id && <div className="text-[10px] text-muted-foreground">{b.national_id}</div>}
+                                                                    <CardContent className="p-3.5 flex flex-col gap-2.5">
+                                                                        <div className="flex items-start justify-between gap-2">
+                                                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                                                <span className="h-7 w-7 rounded-full bg-primary/10 text-primary font-bold text-xs flex items-center justify-center shrink-0">
+                                                                                    {orderNumber}
+                                                                                </span>
+                                                                                <div className="min-w-0">
+                                                                                    <div className="font-semibold text-sm text-foreground truncate">{b.name}</div>
+                                                                                    <div className="text-xs text-muted-foreground mt-0.5 font-mono" dir="ltr">{b.phone}</div>
+                                                                                    {b.national_id && <div className="text-[11px] text-muted-foreground font-mono" dir="ltr">{b.national_id}</div>}
                                                                                 </div>
                                                                             </div>
-                                                                            <div className="flex flex-col items-end gap-1.5">
-                                                                                <div className="text-[10px] font-semibold">
+                                                                            <div className="flex flex-col items-end gap-1 shrink-0">
+                                                                                <div className="text-xs font-semibold">
                                                                                     <span className={stats.rate >= 80 ? 'text-green-600 dark:text-green-400' : stats.rate >= 50 ? 'text-amber-600 dark:text-amber-400' : 'text-red-600 dark:text-red-400'}>
-                                                                                        {isRTL ? 'حضور:' : 'Attendance:'} {stats.rate}%
+                                                                                        {stats.rate}%
                                                                                     </span>
                                                                                 </div>
                                                                             </div>
@@ -1419,15 +1490,15 @@ export default function MyCourses() {
                                                                             />
                                                                         </div>
 
-                                                                        <div className="flex items-center justify-between border-t pt-2 mt-1">
-                                                                            <div className="text-[10px] text-muted-foreground">
+                                                                        <div className="flex items-center justify-between border-t pt-2">
+                                                                            <div className="text-xs text-muted-foreground">
                                                                                 {isRTL ? `حضور: ${stats.attended} • غياب: ${stats.missed}` : `Present: ${stats.attended} • Absent: ${stats.missed}`}
                                                                             </div>
-                                                                            <div className="flex gap-2">
+                                                                            <div className="flex gap-1.5">
                                                                                 <Button
                                                                                     size="sm"
                                                                                     variant="outline"
-                                                                                    className="h-8 px-2.5 text-xs font-semibold"
+                                                                                    className="h-9 px-3 text-xs font-semibold"
                                                                                     onClick={() => {
                                                                                         setEditingBeneficiary(b);
                                                                                         setIsEditStudentDialogOpen(true);
@@ -1439,10 +1510,10 @@ export default function MyCourses() {
                                                                                 <Button
                                                                                     size="sm"
                                                                                     variant="ghost"
-                                                                                    className="h-8 px-2 text-destructive hover:bg-destructive/10"
+                                                                                    className="h-9 w-9 p-0 text-destructive hover:bg-destructive/10"
                                                                                     onClick={() => confirmDeleteBeneficiary(b)}
                                                                                 >
-                                                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                                                    <Trash2 className="w-4 h-4" />
                                                                                 </Button>
                                                                             </div>
                                                                         </div>
@@ -1458,6 +1529,7 @@ export default function MyCourses() {
                                                     <Table>
                                                         <TableHeader className="bg-muted/40">
                                                             <TableRow>
+                                                                <TableHead className="w-12 text-center">#</TableHead>
                                                                 <TableHead>{isRTL ? 'الاسم' : 'Name'}</TableHead>
                                                                 <TableHead>{isRTL ? 'رقم الهاتف' : 'Phone'}</TableHead>
                                                                 <TableHead>{isRTL ? 'الرقم القومي' : 'National ID'}</TableHead>
@@ -1468,15 +1540,18 @@ export default function MyCourses() {
                                                         <TableBody>
                                                             {filteredTabBeneficiaries.length === 0 ? (
                                                                 <TableRow>
-                                                                    <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
+                                                                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
                                                                         {isRTL ? 'لا يوجد مستفيدين' : 'No beneficiaries found'}
                                                                     </TableCell>
                                                                 </TableRow>
                                                             ) : (
-                                                                filteredTabBeneficiaries.map((b) => {
+                                                                filteredTabBeneficiaries.map(({ beneficiary: b, orderNumber }) => {
                                                                     const stats = getStudentStats(b.phone);
                                                                     return (
                                                                         <TableRow key={b.id} className="hover:bg-muted/20 transition-colors">
+                                                                            <TableCell className="text-center text-xs font-mono text-muted-foreground">
+                                                                                {orderNumber}
+                                                                            </TableCell>
                                                                             <TableCell>
                                                                                 <div className="flex items-center gap-3">
                                                                                     <Avatar className="h-8 w-8 border border-muted">
@@ -1576,6 +1651,20 @@ export default function MyCourses() {
                                                                     {attendanceData[lecture.id]?.length || 0} / {beneficiaries.length} {isRTL ? 'حضور' : 'attendees'}
                                                                 </div>
                                                                 <div className="flex gap-2 flex-wrap">
+                                                                    {lecture.status !== 'cancelled' && (lecture.status === 'completed' || isLectureOpen(lecture.date)) && (
+                                                                        <Button
+                                                                            size="sm"
+                                                                            variant="default"
+                                                                            onClick={() => {
+                                                                                setSelectedAttendanceLectureId(lecture.id);
+                                                                                setActiveTab('sheet');
+                                                                            }}
+                                                                            className="flex-1 sm:flex-none bg-emerald-600 hover:bg-emerald-700 text-white"
+                                                                        >
+                                                                            <ClipboardCheck className="w-4 h-4 ltr:mr-1 rtl:ml-1" />
+                                                                            <span className="text-xs sm:text-sm">{isRTL ? 'تسجيل الحضور' : 'Attendance'}</span>
+                                                                        </Button>
+                                                                    )}
                                                                     <Button
                                                                         size="sm"
                                                                         variant={lecture.status === 'completed' ? 'outline' : 'secondary'}
@@ -1606,13 +1695,38 @@ export default function MyCourses() {
 
                                         {/* Attendance Tab */}
                                         {isOrganizer && (
-                                            <TabsContent value="sheet" className="py-0 outline-none">
+                                            <TabsContent value="sheet" className="py-0 outline-none space-y-3">
+                                                {/* Search bar for fast check-in (both mobile & desktop) */}
+                                                {beneficiaries.length > 0 && (
+                                                    <div className="relative">
+                                                        <Search className="absolute ltr:left-3 rtl:right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+                                                        <Input
+                                                            placeholder={isRTL ? 'بحث سريع عن مستفيد بالاسم أو الهاتف...' : 'Quick search beneficiary by name or phone...'}
+                                                            value={attendanceSearch}
+                                                            onChange={(e) => setAttendanceSearch(e.target.value)}
+                                                            className="ltr:pl-9 rtl:pr-9 ltr:pr-9 rtl:pl-9 h-10 bg-background"
+                                                        />
+                                                        {attendanceSearch && (
+                                                            <Button
+                                                                type="button"
+                                                                variant="ghost"
+                                                                size="icon"
+                                                                className="absolute ltr:right-1 rtl:left-1 top-1/2 -translate-y-1/2 h-7 w-7 text-muted-foreground"
+                                                                onClick={() => setAttendanceSearch('')}
+                                                            >
+                                                                <X className="w-3.5 h-3.5" />
+                                                            </Button>
+                                                        )}
+                                                    </div>
+                                                )}
+
                                                 {/* Desktop View Table */}
                                                 <div className="hidden sm:block border rounded-xl overflow-hidden shadow-sm bg-card">
                                                     <div className="overflow-x-auto w-full">
                                                         <Table>
                                                             <TableHeader className="bg-muted/40">
                                                                 <TableRow>
+                                                                    <TableHead className="w-10 text-center">#</TableHead>
                                                                     <TableHead className="whitespace-nowrap">{isRTL ? 'الاسم' : 'Name'}</TableHead>
                                                                     <TableHead className="whitespace-nowrap">{isRTL ? 'الرقم' : 'Phone'}</TableHead>
                                                                     {lectures.map(l => (
@@ -1625,7 +1739,7 @@ export default function MyCourses() {
                                                                 </TableRow>
                                                             </TableHeader>
                                                             <TableBody>
-                                                                {beneficiaries.map(beneficiary => {
+                                                                {filteredAttendanceBeneficiaries.map(({ beneficiary, orderNumber }) => {
                                                                     const studentAttendance = lectures.map(l =>
                                                                         attendanceData[l.id]?.find(a => a.student_phone === beneficiary.phone)
                                                                     );
@@ -1637,6 +1751,9 @@ export default function MyCourses() {
 
                                                                     return (
                                                                         <TableRow key={beneficiary.id}>
+                                                                            <TableCell className="text-center text-xs font-mono text-muted-foreground">
+                                                                                {orderNumber}
+                                                                            </TableCell>
                                                                             <TableCell className="font-medium whitespace-nowrap">{beneficiary.name}</TableCell>
                                                                             <TableCell className="whitespace-nowrap font-mono" dir="ltr">
                                                                                 <div className="flex items-center gap-1">
@@ -1685,10 +1802,12 @@ export default function MyCourses() {
                                                                         </TableRow>
                                                                     );
                                                                 })}
-                                                                {beneficiaries.length === 0 && (
+                                                                {filteredAttendanceBeneficiaries.length === 0 && (
                                                                     <TableRow>
-                                                                        <TableCell colSpan={lectures.length + 4} className="text-center py-8 text-muted-foreground whitespace-nowrap">
-                                                                            {isRTL ? 'لا يوجد مستفيدين - أضف مستفيدين من تبويب المستفيدين أولاً' : 'No beneficiaries - Add beneficiaries from the Beneficiaries tab first'}
+                                                                        <TableCell colSpan={lectures.length + 5} className="text-center py-8 text-muted-foreground whitespace-nowrap">
+                                                                            {beneficiaries.length === 0
+                                                                                ? (isRTL ? 'لا يوجد مستفيدين - أضف مستفيدين من تبويب المستفيدين أولاً' : 'No beneficiaries - Add beneficiaries from the Beneficiaries tab first')
+                                                                                : (isRTL ? 'لا توجد نتائج مطابقة للبحث' : 'No matching beneficiaries')}
                                                                         </TableCell>
                                                                     </TableRow>
                                                                 )}
@@ -1697,62 +1816,175 @@ export default function MyCourses() {
                                                     </div>
                                                 </div>
 
-                                                {/* Mobile View - Student Cards with detailed history dialog */}
+                                                {/* Mobile View — 1-Tap Lecture Attendance Check-in */}
                                                 <div className="sm:hidden space-y-3">
-                                                    {beneficiaries.length === 0 ? (
+                                                    {lectures.length > 0 && (
+                                                        <div className="space-y-2">
+                                                            {/* Horizontal Lecture Pill Selector */}
+                                                            <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+                                                                {lectures.map((lecture) => {
+                                                                    const isSelected = activeAttendanceLecture?.id === lecture.id;
+                                                                    const isCancelled = lecture.status === 'cancelled';
+                                                                    const isOpen = lecture.status === 'completed' || isLectureOpen(lecture.date);
+                                                                    const count = attendanceData[lecture.id]?.filter((a) => a.status === 'present').length || 0;
+                                                                    return (
+                                                                        <button
+                                                                            key={lecture.id}
+                                                                            type="button"
+                                                                            onClick={() => setSelectedAttendanceLectureId(lecture.id)}
+                                                                            className={cn(
+                                                                                'shrink-0 px-3 py-2 rounded-xl border text-xs font-semibold transition-all flex flex-col items-center min-w-[68px]',
+                                                                                isSelected
+                                                                                    ? 'bg-primary text-primary-foreground border-primary shadow-sm'
+                                                                                    : isCancelled
+                                                                                        ? 'bg-destructive/5 text-destructive/70 border-destructive/20'
+                                                                                        : !isOpen
+                                                                                            ? 'bg-muted/40 text-muted-foreground border-border/60'
+                                                                                            : 'bg-card text-foreground border-border hover:border-primary/40'
+                                                                            )}
+                                                                        >
+                                                                            <span>{isRTL ? `م ${lecture.lecture_number}` : `L${lecture.lecture_number}`}</span>
+                                                                            <span className={cn('text-[10px] font-normal mt-0.5', isSelected ? 'text-primary-foreground/85' : 'text-muted-foreground')}>
+                                                                                {isCancelled ? (isRTL ? 'ملغية' : 'Canc') : `${count}/${beneficiaries.length}`}
+                                                                            </span>
+                                                                        </button>
+                                                                    );
+                                                                })}
+                                                            </div>
+
+                                                            {/* Selected Lecture Status Bar */}
+                                                            {activeAttendanceLecture && (() => {
+                                                                const lecturePresentCount = attendanceData[activeAttendanceLecture.id]?.filter((a) => a.status === 'present').length || 0;
+                                                                const isCancelled = activeAttendanceLecture.status === 'cancelled';
+                                                                const canMark = !isCancelled && (activeAttendanceLecture.status === 'completed' || isLectureOpen(activeAttendanceLecture.date));
+                                                                return (
+                                                                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-card border text-xs">
+                                                                        <div className="min-w-0">
+                                                                            <div className="font-bold text-foreground">
+                                                                                {isRTL ? `محاضرة ${activeAttendanceLecture.lecture_number}` : `Lecture ${activeAttendanceLecture.lecture_number}`}
+                                                                                <span className="font-mono font-normal text-muted-foreground mx-1.5" dir="ltr">
+                                                                                    ({activeAttendanceLecture.date})
+                                                                                </span>
+                                                                            </div>
+                                                                            {!canMark && (
+                                                                                <div className="text-[11px] text-amber-600 dark:text-amber-400">
+                                                                                    {isCancelled
+                                                                                        ? (isRTL ? 'هذه المحاضرة ملغية' : 'This lecture is cancelled')
+                                                                                        : (isRTL ? 'المحاضرة تاريخها في المستقبل' : 'Future lecture — locked')}
+                                                                                </div>
+                                                                            )}
+                                                                        </div>
+                                                                        <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 shrink-0">
+                                                                            {isRTL ? `حاضر ${lecturePresentCount} / ${beneficiaries.length}` : `${lecturePresentCount} / ${beneficiaries.length}`}
+                                                                        </Badge>
+                                                                    </div>
+                                                                );
+                                                            })()}
+                                                        </div>
+                                                    )}
+
+                                                    {filteredAttendanceBeneficiaries.length === 0 ? (
                                                         <div className="text-center py-8 text-muted-foreground bg-muted/20 rounded-xl border border-dashed text-xs">
-                                                            {isRTL ? 'لا يوجد مستفيدين - أضف مستفيدين من تبويب المستفيدين أولاً' : 'No beneficiaries - Add beneficiaries from the Beneficiaries tab first'}
+                                                            {beneficiaries.length === 0
+                                                                ? (isRTL ? 'لا يوجد مستفيدين - أضف مستفيدين من تبويب المستفيدين أولاً' : 'No beneficiaries - Add beneficiaries from the Beneficiaries tab first')
+                                                                : (isRTL ? 'لا توجد نتائج مطابقة للبحث' : 'No matching beneficiaries')}
                                                         </div>
                                                     ) : (
-                                                        beneficiaries.map(beneficiary => {
+                                                        filteredAttendanceBeneficiaries.map(({ beneficiary, orderNumber }) => {
                                                             const stats = getStudentStats(beneficiary.phone);
+                                                            const activeLecId = activeAttendanceLecture?.id || '';
+                                                            const isPresent = activeLecId
+                                                                ? attendanceData[activeLecId]?.some((a) => a.student_phone === beneficiary.phone && a.status === 'present')
+                                                                : false;
+                                                            const isCancelled = activeAttendanceLecture?.status === 'cancelled';
+                                                            const canMark = Boolean(
+                                                                activeAttendanceLecture &&
+                                                                !isCancelled &&
+                                                                (activeAttendanceLecture.status === 'completed' || isLectureOpen(activeAttendanceLecture.date))
+                                                            );
+                                                            const isSaving = savingAttendanceKey === `${activeLecId}:${beneficiary.phone}`;
+
                                                             return (
-                                                                <Card key={beneficiary.id} className="border hover:border-primary/20 transition-all bg-card shadow-sm">
-                                                                    <CardContent className="p-4 flex flex-col gap-3">
-                                                                        <div className="flex items-center justify-between">
-                                                                            <div className="flex items-center gap-3">
-                                                                                <Avatar className="h-9 w-9 border border-muted">
-                                                                                    <AvatarFallback className="bg-primary/5 text-primary font-bold text-xs">
-                                                                                        {beneficiary.name?.slice(0, 2)}
-                                                                                    </AvatarFallback>
-                                                                                </Avatar>
-                                                                                <div>
-                                                                                    <div className="font-semibold text-xs text-foreground">{beneficiary.name}</div>
-                                                                                    <div className="text-[10px] text-muted-foreground font-mono flex items-center gap-1" dir="ltr">
-                                                                                        <span>{beneficiary.phone || '-'}</span>
-                                                                                        {beneficiary.phone && (
-                                                                                            <a
-                                                                                                href={`https://wa.me/${beneficiary.phone.replace(/\D/g, '')}`}
-                                                                                                target="_blank"
-                                                                                                rel="noopener noreferrer"
-                                                                                                className="text-green-500 hover:text-green-600 transition-colors p-0.5"
-                                                                                                title={isRTL ? 'مراسلة عبر واتساب' : 'Chat on WhatsApp'}
-                                                                                            >
-                                                                                                <MessageSquare className="w-3.5 h-3.5" />
-                                                                                            </a>
-                                                                                        )}
-                                                                                    </div>
+                                                                <Card
+                                                                    key={beneficiary.id}
+                                                                    className={cn(
+                                                                        'border transition-all shadow-sm',
+                                                                        isPresent
+                                                                            ? 'border-emerald-500/50 bg-emerald-500/[0.06] dark:bg-emerald-950/20'
+                                                                            : 'bg-card'
+                                                                    )}
+                                                                >
+                                                                    <CardContent className="p-3 flex items-center justify-between gap-2.5 min-h-[60px]">
+                                                                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                                                            <span
+                                                                                className={cn(
+                                                                                    'h-7 w-7 rounded-full font-bold text-xs flex items-center justify-center shrink-0',
+                                                                                    isPresent
+                                                                                        ? 'bg-emerald-600 text-white'
+                                                                                        : 'bg-muted text-muted-foreground'
+                                                                                )}
+                                                                            >
+                                                                                {orderNumber}
+                                                                            </span>
+                                                                            <div className="min-w-0 flex-1">
+                                                                                <div className="font-semibold text-sm text-foreground truncate">
+                                                                                    {beneficiary.name}
+                                                                                </div>
+                                                                                <div className="text-[11px] text-muted-foreground flex items-center gap-1.5 flex-wrap">
+                                                                                    <span className="font-mono" dir="ltr">{beneficiary.phone || '-'}</span>
+                                                                                    {beneficiary.phone && (
+                                                                                        <a
+                                                                                            href={`https://wa.me/${beneficiary.phone.replace(/\D/g, '')}`}
+                                                                                            target="_blank"
+                                                                                            rel="noopener noreferrer"
+                                                                                            className="text-green-500 hover:text-green-600 p-0.5"
+                                                                                            title={isRTL ? 'مراسلة عبر واتساب' : 'Chat on WhatsApp'}
+                                                                                            onClick={(e) => e.stopPropagation()}
+                                                                                        >
+                                                                                            <MessageSquare className="w-3.5 h-3.5" />
+                                                                                        </a>
+                                                                                    )}
+                                                                                    <span>•</span>
+                                                                                    <span>{stats.rate}%</span>
                                                                                 </div>
                                                                             </div>
-                                                                            <Badge variant="outline" className={`text-xs px-2 py-0.5 rounded-full ${stats.rate >= 80 ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : stats.rate >= 50 ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'}`}>
-                                                                                {stats.rate}%
-                                                                            </Badge>
                                                                         </div>
 
-                                                                        <div className="flex justify-between items-center text-[10px] text-muted-foreground border-t border-dashed pt-3 mt-1">
-                                                                            <div>
-                                                                                {isRTL ? `حضور: ${stats.attended} | غياب: ${stats.missed}` : `Present: ${stats.attended} | Absent: ${stats.missed}`}
-                                                                            </div>
-                                                                            <Button 
-                                                                                size="sm" 
-                                                                                variant="outline" 
-                                                                                className="h-8 text-xs font-semibold"
+                                                                        <div className="flex items-center gap-1.5 shrink-0">
+                                                                            <Button
+                                                                                type="button"
+                                                                                size="sm"
+                                                                                variant={isPresent ? 'default' : 'outline'}
+                                                                                disabled={!canMark || isSaving}
+                                                                                onClick={() => activeLecId && toggleBeneficiaryAttendance(activeLecId, beneficiary)}
+                                                                                className={cn(
+                                                                                    'h-10 min-w-[84px] text-xs font-bold gap-1 rounded-xl',
+                                                                                    isPresent && 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                                                                )}
+                                                                            >
+                                                                                {isSaving ? (
+                                                                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                                                                ) : isPresent ? (
+                                                                                    <>
+                                                                                        <Check className="w-4 h-4" />
+                                                                                        <span>{isRTL ? 'حاضر' : 'Present'}</span>
+                                                                                    </>
+                                                                                ) : (
+                                                                                    <span>{isRTL ? 'تسجيل' : 'Mark'}</span>
+                                                                                )}
+                                                                            </Button>
+                                                                            <Button
+                                                                                type="button"
+                                                                                size="icon"
+                                                                                variant="ghost"
+                                                                                className="h-10 w-9 text-muted-foreground"
+                                                                                title={isRTL ? 'سجل كل المحاضرات' : 'Full attendance history'}
                                                                                 onClick={() => {
                                                                                     setHistoryStudent(beneficiary);
                                                                                     setIsHistoryDialogOpen(true);
                                                                                 }}
                                                                             >
-                                                                                {isRTL ? 'تعديل سجل الحضور' : 'Edit History'}
+                                                                                <History className="w-4 h-4" />
                                                                             </Button>
                                                                         </div>
                                                                     </CardContent>
@@ -1874,6 +2106,8 @@ export default function MyCourses() {
                         <div className="space-y-2">
                             <Label className="text-xs font-semibold">{isRTL ? 'رقم الهاتف' : 'Phone'}</Label>
                             <Input
+                                type="tel"
+                                inputMode="tel"
                                 value={editingBeneficiary?.phone || ''}
                                 onChange={(e) => {
                                     const val = e.target.value;
@@ -1888,9 +2122,16 @@ export default function MyCourses() {
                         <div className="space-y-2">
                             <Label className="text-xs font-semibold">{isRTL ? 'الرقم القومي' : 'National ID'}</Label>
                             <Input
+                                inputMode="numeric"
+                                dir="ltr"
                                 value={editingBeneficiary?.national_id || ''}
-                                onChange={(e) => setEditingBeneficiary(prev => prev ? { ...prev, national_id: e.target.value } : null)}
-                                className="h-10"
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    if (/^[0-9]*$/.test(val)) {
+                                        setEditingBeneficiary(prev => prev ? { ...prev, national_id: val } : null);
+                                    }
+                                }}
+                                className="h-10 font-mono"
                             />
                         </div>
                     </div>

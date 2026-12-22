@@ -348,4 +348,81 @@ describe('MyCourses responsive course cards, month filter, sorting, and lazy loa
 
     consoleErrorSpy.mockRestore();
   });
+
+  it('preserves beneficiaries in exact entry order and supports 1-tap mobile attendance check-in', async () => {
+    vi.mocked(courseDetailsService.getCourseDetails).mockResolvedValue({
+      ads: [],
+      lectures: [
+        {
+          id: 'lec-1',
+          course_id: 'course-1',
+          lecture_number: 1,
+          date: '2026-05-10',
+          status: 'completed',
+        },
+        {
+          id: 'lec-2',
+          course_id: 'course-1',
+          lecture_number: 2,
+          date: '2026-05-12',
+          status: 'scheduled',
+        },
+      ],
+      // Deliberately non-alphabetical order (entry order: Ziad -> Ahmed -> Mona)
+      beneficiaries: [
+        { id: 'b1', course_id: 'course-1', name: 'زياد محمود', phone: '01011111111', national_id: null },
+        { id: 'b2', course_id: 'course-1', name: 'أحمد حسن', phone: '01022222222', national_id: null },
+        { id: 'b3', course_id: 'course-1', name: 'منى علي', phone: '01033333333', national_id: null },
+      ],
+      organizers: [],
+      marketers: [],
+      attendanceByLecture: {},
+    });
+    vi.mocked(myCoursesService.toggleCourseAttendance).mockResolvedValue({
+      id: 'att-1',
+      lecture_id: 'lec-2',
+      student_name: 'زياد محمود',
+      student_phone: '01011111111',
+      status: 'present',
+    } as never);
+
+    render(<MyCourses />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('كورس الإسعافات الأولية المتقدم والتعامل مع الطوارئ الميدانية'),
+      ).toBeInTheDocument();
+    });
+
+    // Click direct "تسجيل الحضور" quick action button on card 1
+    const attendanceQuickButtons = screen.getAllByRole('button', { name: /تسجيل الحضور/i });
+    fireEvent.click(attendanceQuickButtons[0]);
+
+    await waitFor(() => {
+      expect(screen.getAllByText('زياد محمود').length).toBeGreaterThan(0);
+    });
+
+    // Verify exact entry order is preserved (زياد before أحمد before منى)
+    const dialogText = screen.getByRole('dialog').textContent || '';
+    const idxZiad = dialogText.indexOf('زياد محمود');
+    const idxAhmed = dialogText.indexOf('أحمد حسن');
+    const idxMona = dialogText.indexOf('منى علي');
+    expect(idxZiad).toBeGreaterThan(-1);
+    expect(idxZiad).toBeLessThan(idxAhmed);
+    expect(idxAhmed).toBeLessThan(idxMona);
+
+    // 1-tap attendance button on mobile view marks Ziad present for auto-selected lec-2
+    const markButtons = screen.getAllByRole('button', { name: /^تسجيل$/i });
+    expect(markButtons.length).toBe(3);
+    fireEvent.click(markButtons[0]);
+
+    await waitFor(() => {
+      expect(myCoursesService.toggleCourseAttendance).toHaveBeenCalledWith(
+        expect.objectContaining({
+          lectureId: 'lec-2',
+          beneficiary: expect.objectContaining({ name: 'زياد محمود', phone: '01011111111' }),
+        }),
+      );
+    });
+  });
 });

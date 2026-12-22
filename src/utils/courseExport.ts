@@ -137,7 +137,12 @@ export const exportCourseReportToXlsx = async ({
   const [organizersResult, lecturesResult, beneficiariesResult] = await Promise.all([
     supabase.from('course_organizers').select('name, phone').eq('course_id', course.id),
     supabase.from('course_lectures').select('id, lecture_number, date, status').eq('course_id', course.id).order('lecture_number'),
-    supabase.from('course_beneficiaries').select('name, phone').eq('course_id', course.id).order('name'),
+    supabase
+      .from('course_beneficiaries')
+      .select('name, phone')
+      .eq('course_id', course.id)
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true }),
   ]);
 
   if (organizersResult.error) throw organizersResult.error;

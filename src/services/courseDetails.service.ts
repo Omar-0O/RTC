@@ -103,7 +103,8 @@ export async function getCourseDetails(courseId: string) {
       .from('course_beneficiaries')
       .select('id, course_id, name, phone, national_id')
       .eq('course_id', courseId)
-      .order('name'),
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true }),
     supabase
       .from('course_organizers')
       .select('id, course_id, volunteer_id, name, phone')
