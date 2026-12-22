@@ -44,6 +44,7 @@ const Events = lazy(() => import("./pages/events/Events"));
 const EventManagement = lazy(() => import("./pages/events/EventManagement"));
 const MyEvents = lazy(() => import("./pages/events/MyEvents"));
 const CourseManagement = lazy(() => import("./pages/courses/CourseManagement"));
+const CourseReports = lazy(() => import("./pages/courses/CourseReports"));
 const MyCourses = lazy(() => import("./pages/courses/MyCourses"));
 const SubmissionManagement = lazy(() => import("./pages/hr/SubmissionManagement"));
 const EmotionalBalanceSubmissions = lazy(() => import("./pages/hr/EmotionalBalanceSubmissions"));
@@ -259,6 +260,7 @@ function AppRoutes() {
 
         {/* Course Routes */}
         <Route path="/courses" element={<CourseManagement />} />
+        <Route path="/courses/reports" element={<CourseReports />} />
         <Route path="/my-courses" element={<MyCourses />} />
         <Route path="/my-events" element={<MyEvents />} />
         <Route path="/trainers" element={<TrainerManagement />} />
