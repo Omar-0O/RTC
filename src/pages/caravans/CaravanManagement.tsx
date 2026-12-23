@@ -1,9 +1,12 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useBranch } from '@/contexts/BranchContext';
 import { supabase } from '@/integrations/supabase/client';
 import type { Database } from '@/integrations/supabase/types';
+import { queryKeys } from '@/lib/queryKeys';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -27,8 +30,8 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from 'sonner';
 import { Switch } from '@/components/ui/switch';
-import { Plus, Download, Bus, Calendar, Clock, MapPin, Users, Check, Trash2, FileSpreadsheet, X, Search, Pencil, MoreVertical, BarChart3, Keyboard } from 'lucide-react';
-import { format, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfQuarter, endOfQuarter, startOfYear, endOfYear, isWithinInterval, parseISO } from 'date-fns';
+import { Plus, Download, Bus, Calendar, Clock, MapPin, Users, Check, Trash2, FileSpreadsheet, X, Search, Pencil, MoreVertical, BarChart3, Keyboard, CalendarPlus, AlertTriangle, CalendarClock, CheckCircle2, XCircle, Ban, RotateCcw } from 'lucide-react';
+import { format, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfQuarter, endOfQuarter, startOfYear, endOfYear, isWithinInterval } from 'date-fns';
 import { ar } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
 import { StatsCard } from '@/components/ui/stats-card';
@@ -43,6 +46,20 @@ import { CACHE_TTL, getLocalCache, setLocalCache } from '@/utils/localCache';
 import { buildCsv, downloadCsv as saveCsv, downloadCsvContent, escapeCsvCell } from '@/utils/csv';
 import type { SpreadsheetRow, SpreadsheetValue } from '@/utils/spreadsheetSecurity';
 import { ArabicVirtualKeyboard } from '@/components/common/ArabicVirtualKeyboard';
+import { ScheduleMonthCaravansDialog } from '@/components/caravans/ScheduleMonthCaravansDialog';
+import {
+    type CaravanLifecycleState,
+    type CaravanStatus,
+    formatCaravanDate,
+    getCaravanDisplayName,
+    getCaravanLifecycleState,
+    getCaravanOverdueDays,
+    getLocalIsoDate,
+    isCaravanUnrecorded,
+    normalizeCaravanStatus,
+    parseCalendarDate,
+    validateCompletedCaravanFields,
+} from '@/utils/caravanSchedule';
 
 type CaravanRow = Database['public']['Tables']['caravans']['Row'];
 type CaravanInsert = Database['public']['Tables']['caravans']['Insert'];
@@ -66,21 +83,29 @@ const getErrorMessage = (error: unknown, fallback: string): string => {
 
 interface Caravan {
     id: string;
-    name: string;
-    type: string; // e.g., 'medical', 'aid', etc.
-    location: string;
+    name: string | null;
+    type: string | null; // e.g., 'food_distribution', 'charity_market', etc.
+    location: string | null;
     date: string;
+    status: CaravanStatus;
+    cancellation_reason?: string | null;
+    cancelled_at?: string | null;
+    completed_at?: string | null;
     move_time: string | null;
     actual_move_time: string | null;
     bus_arrival_time: string | null;
     return_time: string | null;
-    created_by: string;
+    created_by: string | null;
     participants_count?: number;
     target_meals?: number | null;
     actual_meals?: number | null;
     total_bags?: number | null;
     bag_contents?: string[] | null;
 }
+
+type StatusFilterValue = 'all' | CaravanLifecycleState;
+
+const VALID_STATUS_FILTERS: readonly StatusFilterValue[] = ['all', 'unrecorded', 'upcoming', 'completed', 'cancelled'];
 
 const isCaravanCache = (value: unknown): value is Caravan[] => Array.isArray(value);
 
@@ -119,9 +144,16 @@ export default function CaravanManagement() {
     const { user, profile: userProfile } = useAuth();
     const { t, language, isRTL } = useLanguage();
     const { activeBranch } = useBranch();
+    const queryClient = useQueryClient();
+    const [searchParams, setSearchParams] = useSearchParams();
+    const handledCompleteParamRef = useRef<string | null>(null);
 
     const [caravans, setCaravans] = useState<Caravan[]>([]);
     const [timeFilter, setTimeFilter] = useState('all');
+    const [statusFilter, setStatusFilter] = useState<StatusFilterValue>(() => {
+        const param = searchParams.get('status') as StatusFilterValue | null;
+        return param && VALID_STATUS_FILTERS.includes(param) ? param : 'all';
+    });
 
     // New Filters
     const [searchQuery, setSearchQuery] = useState('');
@@ -129,6 +161,9 @@ export default function CaravanManagement() {
 
     const [loading, setLoading] = useState(true);
     const [isCreateOpen, setIsCreateOpen] = useState(false);
+    const [isScheduleMonthOpen, setIsScheduleMonthOpen] = useState(false);
+    const [createAsScheduled, setCreateAsScheduled] = useState(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
     const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
     const [caravansCommitteeId, setCaravansCommitteeId] = useState<string | null>(null);
 
@@ -137,7 +172,7 @@ export default function CaravanManagement() {
         name: '',
         type: '',
         location: '',
-        date: format(new Date(), 'yyyy-MM-dd'),
+        date: getLocalIsoDate(),
         move_time: '',
         actual_move_time: '',
         bus_arrival_time: '',
@@ -157,6 +192,12 @@ export default function CaravanManagement() {
     const [caravanToDelete, setCaravanToDelete] = useState<Caravan | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
 
+    // Cancel Scheduled Caravan State
+    const [isCancelDialogOpen, setIsCancelDialogOpen] = useState(false);
+    const [caravanToCancel, setCaravanToCancel] = useState<Caravan | null>(null);
+    const [cancellationReason, setCancellationReason] = useState('');
+    const [isCancelling, setIsCancelling] = useState(false);
+
     // Guest Input State
     const [guestName, setGuestName] = useState('');
     const [guestPhone, setGuestPhone] = useState('');
@@ -165,6 +206,14 @@ export default function CaravanManagement() {
     // Edit State
     const [isEditMode, setIsEditMode] = useState(false);
     const [selectedCaravanId, setSelectedCaravanId] = useState<string | null>(null);
+    const [editingCaravanStatus, setEditingCaravanStatus] = useState<CaravanStatus>('completed');
+
+    const todayIso = getLocalIsoDate();
+    const resolvedBranchId = activeBranch?.id || userProfile?.branch_id || null;
+
+    const invalidateCaravanQueries = () => {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.caravans.all });
+    };
 
     const getFilterDisplayLabel = (filter: string) => {
         switch (filter) {
@@ -181,10 +230,12 @@ export default function CaravanManagement() {
     const handleEditCaravan = async (caravan: Caravan) => {
         setIsEditMode(true);
         setSelectedCaravanId(caravan.id);
+        setEditingCaravanStatus(normalizeCaravanStatus(caravan.status));
+        setCreateAsScheduled(normalizeCaravanStatus(caravan.status) === 'scheduled');
         setFormData({
-            name: caravan.name,
-            type: caravan.type,
-            location: caravan.location,
+            name: caravan.name || '',
+            type: caravan.type || '',
+            location: caravan.location || '',
             date: caravan.date,
             move_time: caravan.move_time || '',
             actual_move_time: caravan.actual_move_time || '',
@@ -222,46 +273,57 @@ export default function CaravanManagement() {
         setIsCreateOpen(true);
     };
 
-    const handleUpdateCaravan = async () => {
-        const missingFields: string[] = [];
-
-        if (!formData.name?.trim()) {
-            missingFields.push(isRTL ? 'اسم القافلة' : 'Caravan name');
-        }
-        if (!formData.date) {
-            missingFields.push(isRTL ? 'التاريخ' : 'Date');
-        }
-        if (!formData.location?.trim()) {
-            missingFields.push(isRTL ? 'الموقع' : 'Location');
-        }
+    const handleUpdateCaravan = async (targetStatus?: CaravanStatus) => {
         if (!selectedCaravanId) {
-            missingFields.push(isRTL ? 'معرف القافلة' : 'Caravan ID');
-        }
-
-        if (missingFields.length > 0) {
-            toast.error(
-                isRTL
-                    ? `يرجى ملء الحقول التالية: ${missingFields.join('، ')}`
-                    : `Please fill in: ${missingFields.join(', ')}`
-            );
+            toast.error(isRTL ? 'معرف القافلة غير موجود' : 'Caravan ID is missing');
             return;
         }
 
+        const nextStatus: CaravanStatus =
+            targetStatus ??
+            (editingCaravanStatus === 'scheduled'
+                ? (formData.date && formData.date <= todayIso ? 'completed' : 'scheduled')
+                : 'completed');
+
+        if (nextStatus === 'completed') {
+            const missingFields = validateCompletedCaravanFields(formData, isRTL);
+            if (missingFields.length > 0) {
+                toast.error(
+                    isRTL
+                        ? `يرجى ملء الحقول التالية لاستكمال القافلة: ${missingFields.join('، ')}`
+                        : `Please fill in to complete the caravan: ${missingFields.join(', ')}`
+                );
+                return;
+            }
+        } else if (!formData.date) {
+            toast.error(isRTL ? 'يرجى تحديد تاريخ القافلة' : 'Please select the caravan date');
+            return;
+        }
+
+        setIsSubmitting(true);
         try {
             // 1. Update Caravan Details
+            const trimmedName = formData.name.trim();
+            const trimmedLocation = formData.location.trim();
+            const normalizedType = formData.type || null;
+
             const updatePayload: CaravanUpdate = {
-                name: formData.name,
-                type: formData.type,
-                location: formData.location,
+                name: trimmedName || null,
+                type: normalizedType,
+                location: trimmedLocation || null,
                 date: formData.date,
+                status: nextStatus,
+                completed_at: nextStatus === 'completed' ? new Date().toISOString() : null,
+                cancelled_at: null,
+                cancellation_reason: null,
                 move_time: formData.move_time || null,
                 actual_move_time: formData.actual_move_time || null,
                 bus_arrival_time: formData.bus_arrival_time || null,
                 return_time: formData.return_time || null,
-                target_meals: formData.type === 'food_distribution' ? (formData.target_meals ? Number(formData.target_meals) : null) : null,
-                actual_meals: formData.type === 'food_distribution' ? (formData.actual_meals ? Number(formData.actual_meals) : null) : null,
-                total_bags: formData.type === 'charity_market' ? (formData.total_bags ? Number(formData.total_bags) : null) : null,
-                bag_contents: formData.type === 'charity_market' ? (formData.bag_contents.trim() ? formData.bag_contents.split(',').map((item: string) => item.trim()).filter(Boolean) : null) : null
+                target_meals: normalizedType === 'food_distribution' ? (formData.target_meals ? Number(formData.target_meals) : null) : null,
+                actual_meals: normalizedType === 'food_distribution' ? (formData.actual_meals ? Number(formData.actual_meals) : null) : null,
+                total_bags: normalizedType === 'charity_market' ? (formData.total_bags ? Number(formData.total_bags) : null) : null,
+                bag_contents: normalizedType === 'charity_market' ? (formData.bag_contents.trim() ? formData.bag_contents.split(',').map((item: string) => item.trim()).filter(Boolean) : null) : null
             };
 
             const { data: updatedCaravan, error: updateError } = await supabase
@@ -282,7 +344,6 @@ export default function CaravanManagement() {
 
             if (existingParticipantsError) throw existingParticipantsError;
 
-            const existingIds = existingParticipants?.map(p => p.id) || [];
             const currentIds = participants.filter(p => p.id).map(p => p.id);
 
             // Identify Removed Participants
@@ -303,15 +364,17 @@ export default function CaravanManagement() {
 
                 if (volIdsToRemove.length > 0) {
                     const originalCaravan = caravans.find(c => c.id === selectedCaravanId);
-                    const originalName = originalCaravan?.name || formData.name;
+                    const originalName = originalCaravan?.name || trimmedName;
 
-                    const { error: deletePointsError } = await supabase
-                        .from('activity_submissions')
-                        .delete()
-                        .in('volunteer_id', volIdsToRemove)
-                        .eq('description', `Caravan: ${originalName}`);
+                    if (originalName) {
+                        const { error: deletePointsError } = await supabase
+                            .from('activity_submissions')
+                            .delete()
+                            .in('volunteer_id', volIdsToRemove)
+                            .eq('description', `Caravan: ${originalName}`);
 
-                    if (deletePointsError) console.error('Error removing points', deletePointsError);
+                        if (deletePointsError) console.error('Error removing points', deletePointsError);
+                    }
                 }
             }
 
@@ -350,22 +413,59 @@ export default function CaravanManagement() {
                 if (updateParticipantsError) throw updateParticipantsError;
             }
 
-            toast.success(isRTL ? 'تم تحديث القافلة بنجاح' : 'Caravan updated successfully');
+            toast.success(
+                nextStatus === 'completed' && editingCaravanStatus === 'scheduled'
+                    ? (isRTL ? 'تم استكمال وتسجيل بيانات القافلة بنجاح' : 'Caravan completed and recorded successfully')
+                    : (isRTL ? 'تم تحديث القافلة بنجاح' : 'Caravan updated successfully')
+            );
             setIsCreateOpen(false);
             resetForm();
+            invalidateCaravanQueries();
             fetchCaravans();
 
         } catch (error: unknown) {
             console.error('Error updating caravan:', error);
             toast.error(getErrorMessage(error, isRTL ? 'حدث خطأ أثناء تحديث القافلة' : 'Error updating caravan'));
+        } finally {
+            setIsSubmitting(false);
         }
     };
 
+    const unrecordedCaravans = useMemo(
+        () =>
+            caravans
+                .filter((caravan) => isCaravanUnrecorded(caravan, todayIso))
+                .sort((a, b) => a.date.localeCompare(b.date)),
+        [caravans, todayIso]
+    );
+
+    const statusCounts = useMemo(() => {
+        const counts = {
+            all: caravans.length,
+            unrecorded: 0,
+            upcoming: 0,
+            completed: 0,
+            cancelled: 0,
+        };
+        caravans.forEach((caravan) => {
+            const state = getCaravanLifecycleState(caravan, todayIso);
+            counts[state] += 1;
+        });
+        return counts;
+    }, [caravans, todayIso]);
+
     const filteredCaravans = caravans.filter(caravan => {
+        // 0. Lifecycle Status Filter
+        if (statusFilter !== 'all') {
+            if (getCaravanLifecycleState(caravan, todayIso) !== statusFilter) {
+                return false;
+            }
+        }
+
         // 1. Search Query
         if (searchQuery) {
             const qNorm = normalizeArabic(searchQuery);
-            const nameNorm = normalizeArabic(caravan.name || '');
+            const nameNorm = normalizeArabic(caravan.name || getCaravanDisplayName(caravan, isRTL));
             const locNorm = normalizeArabic(caravan.location || '');
             if (!nameNorm.includes(qNorm) && !locNorm.includes(qNorm)) {
                 return false;
@@ -384,7 +484,7 @@ export default function CaravanManagement() {
         if (timeFilter === 'all') return true;
 
         if (!caravan.date) return false;
-        const date = parseISO(caravan.date);
+        const date = parseCalendarDate(caravan.date);
         const now = new Date();
 
         try {
@@ -439,11 +539,34 @@ export default function CaravanManagement() {
     });
 
     useEffect(() => {
-        const cacheKey = `rtc_caravans_data_${user?.id}`;
+        const paramStatus = searchParams.get('status') as StatusFilterValue | null;
+        if (paramStatus && VALID_STATUS_FILTERS.includes(paramStatus)) {
+            setStatusFilter(paramStatus);
+        }
+    }, [searchParams]);
+
+    useEffect(() => {
+        const completeId = searchParams.get('complete');
+        if (!completeId || loading || handledCompleteParamRef.current === completeId) {
+            return;
+        }
+        const match = caravans.find((c) => c.id === completeId);
+        if (match) {
+            handledCompleteParamRef.current = completeId;
+            void handleEditCaravan(match);
+            const nextParams = new URLSearchParams(searchParams);
+            nextParams.delete('complete');
+            setSearchParams(nextParams, { replace: true });
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [caravans, loading, searchParams]);
+
+    useEffect(() => {
+        const cacheKey = `rtc_caravans_v2_${user?.id}_${activeBranch?.id ?? 'all'}`;
         const cached = getLocalCache<Caravan[]>(cacheKey, isCaravanCache);
         let hasCache = false;
         if (cached) {
-            setCaravans(cached);
+            setCaravans(cached.map((c) => ({ ...c, status: normalizeCaravanStatus(c.status) })));
             setLoading(false);
             hasCache = true;
         }
@@ -473,11 +596,12 @@ export default function CaravanManagement() {
 
             const caravansData = ((data || []) as CaravanWithCount[]).map(c => ({
                 ...c,
+                status: normalizeCaravanStatus(c.status),
                 participants_count: c.participants_count?.[0]?.count || 0
             } as Caravan));
             setCaravans(caravansData);
 
-            const cacheKey = `rtc_caravans_data_${user?.id}`;
+            const cacheKey = `rtc_caravans_v2_${user?.id}_${activeBranch?.id ?? 'all'}`;
             setLocalCache(cacheKey, caravansData, CACHE_TTL.short);
         } catch (error) {
             console.error('Error fetching caravans:', error);
@@ -634,49 +758,47 @@ export default function CaravanManagement() {
     };
 
     const handleCreateCaravan = async () => {
-        // Specific validation with clear error messages
-        const missingFields: string[] = [];
-
-        if (!formData.name?.trim()) {
-            missingFields.push(isRTL ? 'اسم القافلة' : 'Caravan name');
-        }
-        if (!formData.date) {
-            missingFields.push(isRTL ? 'التاريخ' : 'Date');
-        }
-        if (!formData.location?.trim()) {
-            missingFields.push(isRTL ? 'الموقع' : 'Location');
-        }
-        if (!formData.type) {
-            missingFields.push(isRTL ? 'نوع القافلة' : 'Caravan type');
-        }
-
-        if (missingFields.length > 0) {
-            toast.error(
-                isRTL
-                    ? `يرجى ملء الحقول التالية: ${missingFields.join('، ')}`
-                    : `Please fill in: ${missingFields.join(', ')}`
-            );
-            return;
+        if (createAsScheduled) {
+            if (!formData.date) {
+                toast.error(isRTL ? 'يرجى تحديد تاريخ القافلة المجدولة' : 'Please select the scheduled caravan date');
+                return;
+            }
+        } else {
+            const missingFields = validateCompletedCaravanFields(formData, isRTL);
+            if (missingFields.length > 0) {
+                toast.error(
+                    isRTL
+                        ? `يرجى ملء الحقول التالية: ${missingFields.join('، ')}`
+                        : `Please fill in: ${missingFields.join(', ')}`
+                );
+                return;
+            }
         }
 
+        setIsSubmitting(true);
         try {
-            // 1. Create Caravan
+            const trimmedName = formData.name.trim();
+            const trimmedLocation = formData.location.trim();
+            const normalizedType = formData.type || null;
+
             // 1. Create Caravan
             const insertPayload: CaravanInsert = {
-                name: formData.name,
-                type: formData.type,
-                location: formData.location,
+                name: trimmedName || null,
+                type: normalizedType,
+                location: trimmedLocation || null,
                 date: formData.date,
+                status: createAsScheduled ? 'scheduled' : 'completed',
+                completed_at: createAsScheduled ? null : new Date().toISOString(),
                 move_time: formData.move_time || null,
                 actual_move_time: formData.actual_move_time || null,
                 bus_arrival_time: formData.bus_arrival_time || null,
                 return_time: formData.return_time || null,
                 created_by: user?.id,
-                branch_id: activeBranch?.id || null,
-                target_meals: formData.type === 'food_distribution' ? (formData.target_meals ? Number(formData.target_meals) : null) : null,
-                actual_meals: formData.type === 'food_distribution' ? (formData.actual_meals ? Number(formData.actual_meals) : null) : null,
-                total_bags: formData.type === 'charity_market' ? (formData.total_bags ? Number(formData.total_bags) : null) : null,
-                bag_contents: formData.type === 'charity_market' ? (formData.bag_contents.trim() ? formData.bag_contents.split(',').map((item: string) => item.trim()).filter(Boolean) : null) : null
+                branch_id: resolvedBranchId,
+                target_meals: normalizedType === 'food_distribution' ? (formData.target_meals ? Number(formData.target_meals) : null) : null,
+                actual_meals: normalizedType === 'food_distribution' ? (formData.actual_meals ? Number(formData.actual_meals) : null) : null,
+                total_bags: normalizedType === 'charity_market' ? (formData.total_bags ? Number(formData.total_bags) : null) : null,
+                bag_contents: normalizedType === 'charity_market' ? (formData.bag_contents.trim() ? formData.bag_contents.split(',').map((item: string) => item.trim()).filter(Boolean) : null) : null
             };
 
             const { data: caravan, error: caravanError } = await supabase
@@ -706,13 +828,20 @@ export default function CaravanManagement() {
                 // Note: Points are now automatically awarded by the database trigger 'on_caravan_participant_added'
             }
 
-            toast.success(isRTL ? 'تم إنشاء القافلة بنجاح' : 'Caravan created successfully');
+            toast.success(
+                createAsScheduled
+                    ? (isRTL ? 'تمت جدولة القافلة مسبقاً بنجاح' : 'Caravan pre-scheduled successfully')
+                    : (isRTL ? 'تم إنشاء القافلة بنجاح' : 'Caravan created successfully')
+            );
             setIsCreateOpen(false);
             resetForm();
+            invalidateCaravanQueries();
             fetchCaravans();
         } catch (error: unknown) {
             console.error('Error creating caravan:', error);
             toast.error(getErrorMessage(error, isRTL ? 'حدث خطأ أثناء إنشاء القافلة' : 'Error creating caravan'));
+        } finally {
+            setIsSubmitting(false);
         }
     };
 
@@ -721,7 +850,7 @@ export default function CaravanManagement() {
             name: '',
             type: '',
             location: '',
-            date: format(new Date(), 'yyyy-MM-dd'),
+            date: getLocalIsoDate(),
             move_time: '',
             actual_move_time: '',
             bus_arrival_time: '',
@@ -735,6 +864,69 @@ export default function CaravanManagement() {
         setWoreVest(true); // Reset vest status
         setIsEditMode(false);
         setSelectedCaravanId(null);
+        setEditingCaravanStatus('completed');
+        setCreateAsScheduled(false);
+    };
+
+    const handleCancelCaravan = async () => {
+        if (!caravanToCancel) return;
+        setIsCancelling(true);
+        try {
+            // Remove any pre-added participants so volunteer points triggers clean up cleanly
+            const { error: removePartsError } = await supabase
+                .from('caravan_participants')
+                .delete()
+                .eq('caravan_id', caravanToCancel.id);
+
+            if (removePartsError) {
+                console.error('Error clearing participants on cancel:', removePartsError);
+            }
+
+            const { error } = await supabase
+                .from('caravans')
+                .update({
+                    status: 'cancelled',
+                    cancelled_at: new Date().toISOString(),
+                    cancellation_reason: cancellationReason.trim() || null,
+                })
+                .eq('id', caravanToCancel.id);
+
+            if (error) throw error;
+
+            toast.success(isRTL ? 'تم إلغاء القافلة بنجاح' : 'Caravan cancelled successfully');
+            setIsCancelDialogOpen(false);
+            setCaravanToCancel(null);
+            setCancellationReason('');
+            invalidateCaravanQueries();
+            fetchCaravans();
+        } catch (error: unknown) {
+            console.error('Error cancelling caravan:', error);
+            toast.error(getErrorMessage(error, isRTL ? 'فشل إلغاء القافلة' : 'Failed to cancel caravan'));
+        } finally {
+            setIsCancelling(false);
+        }
+    };
+
+    const handleRestoreCaravan = async (caravan: Caravan) => {
+        try {
+            const { error } = await supabase
+                .from('caravans')
+                .update({
+                    status: 'scheduled',
+                    cancelled_at: null,
+                    cancellation_reason: null,
+                })
+                .eq('id', caravan.id);
+
+            if (error) throw error;
+
+            toast.success(isRTL ? 'تمت إعادة القافلة للجدولة بنجاح' : 'Caravan restored to scheduled');
+            invalidateCaravanQueries();
+            fetchCaravans();
+        } catch (error: unknown) {
+            console.error('Error restoring caravan:', error);
+            toast.error(getErrorMessage(error, isRTL ? 'فشل استعادة القافلة' : 'Failed to restore caravan'));
+        }
     };
 
     const handleDeleteCaravan = async () => {
@@ -744,14 +936,16 @@ export default function CaravanManagement() {
         try {
             // 1. First, delete related activity_submissions for this caravan
             // These submissions have description like "Caravan: {caravan_name}"
-            const { error: submissionsError } = await supabase
-                .from('activity_submissions')
-                .delete()
-                .ilike('description', `Caravan: ${caravanToDelete.name}`);
+            if (caravanToDelete.name?.trim()) {
+                const { error: submissionsError } = await supabase
+                    .from('activity_submissions')
+                    .delete()
+                    .ilike('description', `Caravan: ${caravanToDelete.name}`);
 
-            if (submissionsError) {
-                console.error('Error deleting caravan submissions:', submissionsError);
-                // Continue with caravan deletion even if submissions fail
+                if (submissionsError) {
+                    console.error('Error deleting caravan submissions:', submissionsError);
+                    // Continue with caravan deletion even if submissions fail
+                }
             }
 
             // 2. Delete the caravan (caravan_participants will be deleted via ON DELETE CASCADE)
@@ -767,6 +961,7 @@ export default function CaravanManagement() {
             toast.success(isRTL ? 'تم حذف القافلة ومشاركات المتطوعين' : 'Caravan and volunteer participations deleted');
             setIsDeleteDialogOpen(false);
             setCaravanToDelete(null);
+            invalidateCaravanQueries();
             fetchCaravans();
         } catch (error: unknown) {
             console.error('Error deleting caravan:', error);
@@ -776,13 +971,22 @@ export default function CaravanManagement() {
         }
     };
 
-    const getCaravanTypeLabel = (type: string) => {
+    const getCaravanTypeLabel = (type: string | null | undefined) => {
         switch (type) {
             case 'food_distribution': return isRTL ? 'إطعام' : 'Food Distribution';
             case 'charity_market': return isRTL ? 'سوق خيري' : 'Charity Market';
             case 'eid_carnival': return isRTL ? 'كرنفال العيد' : 'Eid Carnival';
             case 'other': return isRTL ? 'أخرى' : 'Other';
-            default: return type;
+            default: return type || (isRTL ? 'لم يحدد النوع' : 'Type TBD');
+        }
+    };
+
+    const getLifecycleStatusLabel = (state: CaravanLifecycleState) => {
+        switch (state) {
+            case 'unrecorded': return isRTL ? 'لم يتم تسجيلها' : 'Not Recorded Yet';
+            case 'upcoming': return isRTL ? 'مجدولة مسبقاً' : 'Pre-Scheduled';
+            case 'cancelled': return isRTL ? 'ملغاة' : 'Cancelled';
+            default: return isRTL ? 'مكتملة' : 'Completed';
         }
     };
 
@@ -828,12 +1032,14 @@ export default function CaravanManagement() {
 
             const exportData: SpreadsheetRow[] = allCaravans.map(c => {
                 const parts = c.caravan_participants || [];
+                const lifecycle = getCaravanLifecycleState(c, todayIso);
 
                 return {
-                    [t('caravans.name')]: c.name,
+                    [t('caravans.name')]: getCaravanDisplayName(c, isRTL),
+                    [isRTL ? 'الحالة' : 'Status']: getLifecycleStatusLabel(lifecycle),
                     [t('caravans.type')]: getCaravanTypeLabel(c.type),
                     [t('caravans.date')]: c.date,
-                    [t('caravans.location')]: c.location,
+                    [t('caravans.location')]: c.location || '-',
                     [t('caravans.moveTime')]: c.move_time || '-',
                     [t('caravans.actualMoveTime')]: c.actual_move_time || '-',
                     [t('caravans.busArrivalTime')]: c.bus_arrival_time || '-',
@@ -867,12 +1073,16 @@ export default function CaravanManagement() {
 
             const participantsList = (parts || []) as CaravanParticipantRow[];
 
+            const displayName = getCaravanDisplayName(caravan, isRTL);
+            const lifecycleLabel = getLifecycleStatusLabel(getCaravanLifecycleState(caravan, todayIso));
+
             const exportData: SpreadsheetRow[] = participantsList.length > 0
                 ? participantsList.map(p => ({
-                    [t('caravans.name')]: caravan.name,
+                    [t('caravans.name')]: displayName,
+                    [isRTL ? 'الحالة' : 'Status']: lifecycleLabel,
                     [t('caravans.type')]: getCaravanTypeLabel(caravan.type),
                     [t('caravans.date')]: caravan.date,
-                    [t('caravans.location')]: caravan.location,
+                    [t('caravans.location')]: caravan.location || '-',
                     [t('caravans.moveTime')]: caravan.move_time || '-',
                     [t('caravans.actualMoveTime')]: caravan.actual_move_time || '-',
                     [t('caravans.busArrivalTime')]: caravan.bus_arrival_time || '-',
@@ -886,10 +1096,11 @@ export default function CaravanManagement() {
                     [isRTL ? 'ارتدى الـ Vest' : 'Wore Vest']: p.is_volunteer ? (p.wore_vest ? (isRTL ? 'نعم' : 'Yes') : (isRTL ? 'لا' : 'No')) : '-'
                 }))
                 : [{
-                    [t('caravans.name')]: caravan.name,
+                    [t('caravans.name')]: displayName,
+                    [isRTL ? 'الحالة' : 'Status']: lifecycleLabel,
                     [t('caravans.type')]: getCaravanTypeLabel(caravan.type),
                     [t('caravans.date')]: caravan.date,
-                    [t('caravans.location')]: caravan.location,
+                    [t('caravans.location')]: caravan.location || '-',
                     [t('caravans.moveTime')]: caravan.move_time || '-',
                     [t('caravans.actualMoveTime')]: caravan.actual_move_time || '-',
                     [t('caravans.busArrivalTime')]: caravan.bus_arrival_time || '-',
@@ -903,12 +1114,17 @@ export default function CaravanManagement() {
                     [isRTL ? 'ارتدى الـ Vest' : 'Wore Vest']: '-'
                 }];
 
-            downloadCSV(exportData, `${caravan.name}_Report`);
+            downloadCSV(exportData, `${displayName}_Report`);
         } catch (error) {
             console.error('Export error:', error);
             toast.error(isRTL ? 'فشل التصدير' : 'Export failed');
         }
     };
+
+    const isOptionalDialogMode = (!isEditMode && createAsScheduled) || (isEditMode && editingCaravanStatus === 'scheduled' && formData.date > todayIso);
+    const isCompletingDueScheduled = isEditMode && editingCaravanStatus === 'scheduled' && Boolean(formData.date) && formData.date <= todayIso;
+    const completedFilteredCaravans = filteredCaravans.filter((c) => normalizeCaravanStatus(c.status) === 'completed');
+    const nonCancelledFilteredCaravans = filteredCaravans.filter((c) => normalizeCaravanStatus(c.status) !== 'cancelled');
 
     return (
         <div className="space-y-6">
@@ -918,8 +1134,9 @@ export default function CaravanManagement() {
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                 <h1 className="text-2xl sm:text-3xl font-bold">{t('caravans.title')}</h1>
                 
-                <div className="flex w-full sm:w-auto gap-2">
+                <div className="flex flex-wrap w-full sm:w-auto gap-2">
                     <Button
+                        type="button"
                         variant="outline"
                         onClick={exportCaravansFullTable}
                         className="flex-1 sm:flex-none gap-1.5 h-10 sm:h-11 shadow-sm"
@@ -929,23 +1146,92 @@ export default function CaravanManagement() {
                             {isRTL ? 'شيت القوافل الشامل' : t('caravans.exportAll')} <span className="hidden md:inline">({getFilterDisplayLabel(timeFilter)})</span>
                         </span>
                     </Button>
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => setIsScheduleMonthOpen(true)}
+                        className="flex-1 sm:flex-none gap-1.5 h-10 sm:h-11 shadow-sm border border-primary/20"
+                    >
+                        <CalendarPlus className="w-4 h-4 text-primary shrink-0" />
+                        <span className="text-xs sm:text-sm font-semibold">
+                            {isRTL ? 'جدولة قوافل الشهر' : 'Schedule Month'}
+                        </span>
+                    </Button>
                     <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
                         <DialogTrigger asChild>
-                            <Button className="flex-1 sm:flex-none" onClick={() => { resetForm(); setIsCreateOpen(true); }}>
+                            <Button className="flex-1 sm:flex-none h-10 sm:h-11" onClick={() => { resetForm(); setIsCreateOpen(true); }}>
                                 <Plus className="w-4 h-4 ltr:mr-2 rtl:ml-2" />
                                 <span className="text-xs sm:text-sm">{t('caravans.add')}</span>
                             </Button>
                         </DialogTrigger>
-                        <DialogContent className="w-[95vw] max-w-[95vw] sm:max-w-2xl lg:max-w-3xl max-h-[90vh] overflow-hidden flex flex-col p-0 rounded-2xl sm:rounded-3xl border border-border/40 shadow-2xl">
+                        <DialogContent className="w-[95vw] max-w-[95vw] sm:max-w-2xl lg:max-w-3xl max-h-[90vh] overflow-hidden flex flex-col p-0 rounded-2xl sm:rounded-3xl border border-border/40 shadow-2xl" dir={isRTL ? 'rtl' : 'ltr'}>
                             <DialogHeader className="px-4 sm:px-6 py-5 border-b-2 border-border/50 dark:border-border/80 shrink-0 bg-muted/30 flex flex-col items-center text-center">
                                 <DialogTitle className="text-xl sm:text-2xl font-bold flex items-center justify-center gap-2">
                                     <Bus className="h-5 w-5 sm:h-6 sm:w-6 text-primary" />
-                                    {isEditMode ? (isRTL ? 'تعديل القافلة' : 'Edit Caravan') : t('caravans.add')}
+                                    {isCompletingDueScheduled
+                                        ? (isRTL ? 'استكمال بيانات القافلة' : 'Complete Caravan Details')
+                                        : isEditMode
+                                            ? (isRTL ? 'تعديل القافلة' : 'Edit Caravan')
+                                            : createAsScheduled
+                                                ? (isRTL ? 'جدولة قافلة مسبقاً' : 'Pre-Schedule Caravan')
+                                                : t('caravans.add')}
                                 </DialogTitle>
-                                <DialogDescription className="text-center mt-1.5">{isEditMode ? (isRTL ? 'تعديل تفاصيل القافلة' : 'Edit caravan details') : (isRTL ? 'أضف تفاصيل القافلة الجديدة' : 'Add new caravan details')}</DialogDescription>
+                                <DialogDescription className="text-center mt-1.5">
+                                    {isCompletingDueScheduled
+                                        ? (isRTL ? 'أكمل بيانات القافلة لاعتماد تسجيلها وإزالة التنبيه، أو احفظها كمسودة.' : 'Complete the required fields to record this caravan and clear the alert, or save as a draft.')
+                                        : isEditMode
+                                            ? (isRTL ? 'تعديل تفاصيل القافلة' : 'Edit caravan details')
+                                            : createAsScheduled
+                                                ? (isRTL ? 'أضف القافلة بشكل مسبق — فقط التاريخ مطلوب وباقي البيانات اختيارية حتى يوم القافلة' : 'Pre-schedule a caravan — only the date is required; all other fields are optional until caravan day')
+                                                : (isRTL ? 'أضف تفاصيل القافلة الجديدة' : 'Add new caravan details')}
+                                </DialogDescription>
                             </DialogHeader>
 
                             <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6 space-y-8">
+                                {!isEditMode && (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-xl border border-border/60 bg-muted/30 p-1.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => setCreateAsScheduled(false)}
+                                            aria-pressed={!createAsScheduled}
+                                            className={cn(
+                                                'flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold transition-all',
+                                                !createAsScheduled
+                                                    ? 'bg-background text-primary shadow-xs border border-primary/20'
+                                                    : 'text-muted-foreground hover:text-foreground'
+                                            )}
+                                        >
+                                            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                            <span>{isRTL ? 'تسجيل قافلة مكتملة' : 'Record Completed Caravan'}</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setCreateAsScheduled(true)}
+                                            aria-pressed={createAsScheduled}
+                                            className={cn(
+                                                'flex items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold transition-all',
+                                                createAsScheduled
+                                                    ? 'bg-background text-blue-700 dark:text-blue-300 shadow-xs border border-blue-500/30'
+                                                    : 'text-muted-foreground hover:text-foreground'
+                                            )}
+                                        >
+                                            <CalendarClock className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                            <span>{isRTL ? 'جدولة مسبقة (بيانات اختيارية)' : 'Pre-Schedule (Optional Data)'}</span>
+                                        </button>
+                                    </div>
+                                )}
+
+                                {isCompletingDueScheduled && (
+                                    <div role="status" className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 flex items-start gap-2.5 text-sm">
+                                        <AlertTriangle className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+                                        <p className="text-foreground/90">
+                                            {isRTL
+                                                ? 'حل موعد هذه القافلة المجدولة. استكمل البيانات الأساسية (الاسم، النوع، الموقع، التاريخ) واضغط "استكمال وتسجيل القافلة" لإزالة التنبيه.'
+                                                : 'This scheduled caravan date has arrived. Fill in Name, Type, Location, and Date then click "Complete & Record Caravan" to clear the alert.'}
+                                        </p>
+                                    </div>
+                                )}
+
                                 {/* القسم الأول: البيانات الأساسية */}
                                 <div className="space-y-4 sm:space-y-5">
                                     <h3 className="text-lg sm:text-xl font-bold border-b-2 border-primary/20 dark:border-primary/40 pb-2 flex items-center gap-2 text-foreground/90">
@@ -954,7 +1240,14 @@ export default function CaravanManagement() {
                                     </h3>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
                                             <div className="space-y-2 relative">
-                                                <Label className="text-sm font-semibold">{t('caravans.name')} <span className="text-destructive">*</span></Label>
+                                                <Label className="text-sm font-semibold">
+                                                    {t('caravans.name')}{' '}
+                                                    {isOptionalDialogMode ? (
+                                                        <span className="text-xs font-normal text-muted-foreground">({isRTL ? 'اختياري' : 'Optional'})</span>
+                                                    ) : (
+                                                        <span className="text-destructive">*</span>
+                                                    )}
+                                                </Label>
                                                 <Input
                                                     value={formData.name}
                                                     onChange={e => setFormData({ ...formData, name: e.target.value })}
@@ -963,16 +1256,26 @@ export default function CaravanManagement() {
                                                 />
                                             </div>
                                             <div className="space-y-2">
-                                                <Label className="text-sm font-semibold">{t('caravans.type')} <span className="text-destructive">*</span></Label>
+                                                <Label className="text-sm font-semibold">
+                                                    {t('caravans.type')}{' '}
+                                                    {isOptionalDialogMode ? (
+                                                        <span className="text-xs font-normal text-muted-foreground">({isRTL ? 'اختياري' : 'Optional'})</span>
+                                                    ) : (
+                                                        <span className="text-destructive">*</span>
+                                                    )}
+                                                </Label>
                                                 <Select
-                                                    value={formData.type}
-                                                    onValueChange={val => setFormData({ ...formData, type: val })}
+                                                    value={formData.type || 'unset'}
+                                                    onValueChange={val => setFormData({ ...formData, type: val === 'unset' ? '' : val })}
                                                     dir={isRTL ? 'rtl' : 'ltr'}
                                                 >
                                                     <SelectTrigger className={`h-11 sm:h-12 ${!formData.type ? 'border-primary/20 hover:border-primary/50' : ''}`}>
                                                         <SelectValue placeholder={isRTL ? 'اختر النوع' : 'Select Type'} />
                                                     </SelectTrigger>
                                                     <SelectContent>
+                                                        {isOptionalDialogMode && (
+                                                            <SelectItem value="unset">{isRTL ? 'غير محدد بعد' : 'Not set yet'}</SelectItem>
+                                                        )}
                                                         <SelectItem value="food_distribution">{isRTL ? 'إطعام' : 'Food Distribution'}</SelectItem>
                                                         <SelectItem value="charity_market">{isRTL ? 'سوق خيري' : 'Charity Market'}</SelectItem>
                                                         <SelectItem value="eid_carnival">{isRTL ? 'كرنفال العيد' : 'Eid Carnival'}</SelectItem>
@@ -983,7 +1286,12 @@ export default function CaravanManagement() {
                                             <div className="space-y-2 relative">
                                                 <Label className="text-sm font-semibold flex items-center gap-1.5">
                                                     <MapPin className="h-3.5 w-3.5 text-muted-foreground" />
-                                                    {t('caravans.location')} <span className="text-destructive">*</span>
+                                                    {t('caravans.location')}{' '}
+                                                    {isOptionalDialogMode ? (
+                                                        <span className="text-xs font-normal text-muted-foreground">({isRTL ? 'اختياري' : 'Optional'})</span>
+                                                    ) : (
+                                                        <span className="text-destructive">*</span>
+                                                    )}
                                                 </Label>
                                                 <Input
                                                     value={formData.location}
@@ -1000,6 +1308,7 @@ export default function CaravanManagement() {
                                                  <Popover>
                                                      <PopoverTrigger asChild>
                                                          <Button
+                                                             type="button"
                                                              variant="outline"
                                                              className={cn(
                                                                  "w-full justify-start text-start font-normal h-11 sm:h-12 border-primary/20 hover:border-primary/50",
@@ -1008,7 +1317,7 @@ export default function CaravanManagement() {
                                                          >
                                                              <Calendar className="ltr:mr-2 rtl:ml-2 h-4 w-4 shrink-0 text-muted-foreground" />
                                                              {formData.date ? (
-                                                                 format(new Date(formData.date), "PPP", { locale: isRTL ? ar : undefined })
+                                                                 formatCaravanDate(formData.date, isRTL, 'PPP')
                                                              ) : (
                                                                  <span>{isRTL ? 'اختر التاريخ' : 'Pick a date'}</span>
                                                              )}
@@ -1017,7 +1326,7 @@ export default function CaravanManagement() {
                                                      <PopoverContent className="w-auto p-0" align="start">
                                                          <CalendarComponent
                                                              mode="single"
-                                                             selected={formData.date ? new Date(formData.date) : undefined}
+                                                             selected={formData.date ? parseCalendarDate(formData.date) : undefined}
                                                              onSelect={(date) => setFormData({ ...formData, date: date ? format(date, 'yyyy-MM-dd') : '' })}
                                                              initialFocus
                                                          />
@@ -1466,16 +1775,192 @@ export default function CaravanManagement() {
                             </div>
 
                             <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3 px-4 sm:px-6 py-4 border-t-2 border-border/50 dark:border-border/80 bg-muted/10 shrink-0">
-                                <Button variant="outline" onClick={() => setIsCreateOpen(false)} className="h-11 sm:h-12 px-4 sm:px-8 w-full sm:w-auto text-sm font-medium">
+                                <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)} disabled={isSubmitting} className="h-11 sm:h-12 px-4 sm:px-6 w-full sm:w-auto text-sm font-medium">
                                     {t('common.cancel')}
                                 </Button>
-                                <Button onClick={isEditMode ? handleUpdateCaravan : handleCreateCaravan} className="h-11 sm:h-12 px-4 sm:px-8 w-full sm:w-auto text-sm font-semibold shadow-sm">
-                                    {isEditMode ? (isRTL ? 'تحديث البيانات' : 'Update Info') : (isRTL ? 'حفظ القافلة' : 'Save Caravan')}
+                                {isCompletingDueScheduled && (
+                                    <Button
+                                        type="button"
+                                        variant="secondary"
+                                        onClick={() => void handleUpdateCaravan('scheduled')}
+                                        disabled={isSubmitting}
+                                        className="h-11 sm:h-12 px-4 sm:px-6 w-full sm:w-auto text-sm font-medium"
+                                    >
+                                        {isRTL ? 'حفظ كمسودة مجدولة' : 'Save as Draft'}
+                                    </Button>
+                                )}
+                                <Button
+                                    type="button"
+                                    onClick={() =>
+                                        isEditMode
+                                            ? void handleUpdateCaravan(
+                                                isCompletingDueScheduled
+                                                    ? 'completed'
+                                                    : editingCaravanStatus === 'scheduled'
+                                                        ? 'scheduled'
+                                                        : 'completed'
+                                            )
+                                            : void handleCreateCaravan()
+                                    }
+                                    disabled={isSubmitting}
+                                    className="h-11 sm:h-12 px-4 sm:px-8 w-full sm:w-auto text-sm font-semibold shadow-sm"
+                                >
+                                    {isSubmitting
+                                        ? (isRTL ? 'جاري الحفظ...' : 'Saving...')
+                                        : isCompletingDueScheduled
+                                            ? (isRTL ? 'استكمال وتسجيل القافلة' : 'Complete & Record Caravan')
+                                            : isEditMode
+                                                ? editingCaravanStatus === 'scheduled'
+                                                    ? (isRTL ? 'حفظ بيانات القافلة المجدولة' : 'Save Scheduled Caravan')
+                                                    : (isRTL ? 'تحديث البيانات' : 'Update Info')
+                                                : createAsScheduled
+                                                    ? (isRTL ? 'حفظ كقافلة مجدولة' : 'Save as Scheduled')
+                                                    : (isRTL ? 'حفظ القافلة' : 'Save Caravan')}
                                 </Button>
                             </div>
                         </DialogContent>
                     </Dialog>
                 </div>
+            </div>
+
+            {/* Unrecorded Scheduled Caravans Alert Panel */}
+            {unrecordedCaravans.length > 0 && (
+                <div
+                    role="status"
+                    aria-live="polite"
+                    className="rounded-2xl border-2 border-amber-500/40 bg-amber-500/10 p-4 sm:p-5 space-y-4 shadow-xs"
+                >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div className="flex items-start gap-3">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/20 text-amber-700 dark:text-amber-300">
+                                <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+                            </div>
+                            <div>
+                                <h2 className="text-base sm:text-lg font-bold text-foreground">
+                                    {isRTL
+                                        ? unrecordedCaravans.length === 1
+                                            ? 'توجد قافلة لم يتم تسجيلها بعد'
+                                            : `توجد ${unrecordedCaravans.length} قوافل لم يتم تسجيلها بعد`
+                                        : unrecordedCaravans.length === 1
+                                            ? '1 Scheduled Caravan Pending Recording'
+                                            : `${unrecordedCaravans.length} Scheduled Caravans Pending Recording`}
+                                </h2>
+                                <p className="text-xs sm:text-sm text-muted-foreground">
+                                    {isRTL
+                                        ? 'هذه القوافل وصلت أو تعدت موعدها المحدد. يرجى استكمال بياناتها أو إلغائها.'
+                                        : 'These pre-scheduled caravans have reached or passed their date. Complete their details or cancel them.'}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="space-y-2.5">
+                        {unrecordedCaravans.map((caravan) => {
+                            const overdueDays = getCaravanOverdueDays(caravan.date, todayIso);
+                            return (
+                                <div
+                                    key={caravan.id}
+                                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-background/90 p-3.5"
+                                >
+                                    <div className="min-w-0 space-y-1">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <span className="font-bold text-sm sm:text-base text-foreground truncate">
+                                                {getCaravanDisplayName(caravan, isRTL)}
+                                            </span>
+                                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                                                <Calendar className="h-3 w-3" aria-hidden="true" />
+                                                {formatCaravanDate(caravan.date, isRTL)}
+                                            </span>
+                                            <span className="inline-flex items-center rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-semibold text-destructive">
+                                                {overdueDays === 0
+                                                    ? (isRTL ? 'موعدها اليوم' : 'Due today')
+                                                    : isRTL
+                                                        ? `لم تُسجل منذ ${overdueDays} ${overdueDays === 1 ? 'يوم' : overdueDays === 2 ? 'يومين' : overdueDays <= 10 ? 'أيام' : 'يوماً'}`
+                                                        : `Overdue ${overdueDays}d`}
+                                            </span>
+                                        </div>
+                                        {(caravan.location || caravan.type) && (
+                                            <p className="text-xs text-muted-foreground flex flex-wrap items-center gap-2">
+                                                {caravan.type && <span>{getCaravanTypeLabel(caravan.type)}</span>}
+                                                {caravan.type && caravan.location && <span>•</span>}
+                                                {caravan.location && <span>{caravan.location}</span>}
+                                            </p>
+                                        )}
+                                    </div>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            onClick={() => void handleEditCaravan(caravan)}
+                                            className="flex-1 sm:flex-none h-9 px-3.5 text-xs sm:text-sm font-semibold"
+                                        >
+                                            <CheckCircle2 className="h-4 w-4 ltr:mr-1.5 rtl:ml-1.5" aria-hidden="true" />
+                                            {isRTL ? 'استكمال البيانات' : 'Complete Data'}
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() => {
+                                                setCaravanToCancel(caravan);
+                                                setCancellationReason('');
+                                                setIsCancelDialogOpen(true);
+                                            }}
+                                            className="flex-1 sm:flex-none h-9 px-3.5 text-xs sm:text-sm font-semibold border-destructive/40 text-destructive hover:bg-destructive hover:text-destructive-foreground"
+                                        >
+                                            <Ban className="h-4 w-4 ltr:mr-1.5 rtl:ml-1.5" aria-hidden="true" />
+                                            {isRTL ? 'إلغاء القافلة' : 'Cancel'}
+                                        </Button>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
+
+            {/* Status Filter Pills */}
+            <div className="flex flex-wrap gap-2" role="group" aria-label={isRTL ? 'تصفية القوافل حسب الحالة' : 'Filter caravans by status'}>
+                {(
+                    [
+                        { value: 'all', label: isRTL ? 'الكل' : 'All', count: statusCounts.all },
+                        { value: 'unrecorded', label: isRTL ? 'لم يتم تسجيلها' : 'Unrecorded', count: statusCounts.unrecorded },
+                        { value: 'upcoming', label: isRTL ? 'مجدولة مسبقاً' : 'Scheduled', count: statusCounts.upcoming },
+                        { value: 'completed', label: isRTL ? 'مكتملة' : 'Completed', count: statusCounts.completed },
+                        { value: 'cancelled', label: isRTL ? 'ملغاة' : 'Cancelled', count: statusCounts.cancelled },
+                    ] as const
+                ).map((pill) => {
+                    const isActive = statusFilter === pill.value;
+                    const isUrgent = pill.value === 'unrecorded' && pill.count > 0;
+                    return (
+                        <Button
+                            key={pill.value}
+                            type="button"
+                            size="sm"
+                            variant={isActive ? 'default' : 'outline'}
+                            aria-pressed={isActive}
+                            onClick={() => setStatusFilter(pill.value)}
+                            className={cn(
+                                'h-9 rounded-full px-3.5 text-xs sm:text-sm font-medium gap-1.5',
+                                !isActive && isUrgent && 'border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-300 hover:bg-amber-500/20'
+                            )}
+                        >
+                            <span>{pill.label}</span>
+                            <span
+                                className={cn(
+                                    'inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold',
+                                    isActive
+                                        ? 'bg-primary-foreground/20 text-primary-foreground'
+                                        : isUrgent
+                                            ? 'bg-amber-600 text-white'
+                                            : 'bg-muted text-muted-foreground'
+                                )}
+                            >
+                                {pill.count}
+                            </span>
+                        </Button>
+                    );
+                })}
             </div>
 
             {/* Filters Row */}
@@ -1503,6 +1988,7 @@ export default function CaravanManagement() {
                     <Popover>
                         <PopoverTrigger asChild>
                             <Button
+                                type="button"
                                 variant="outline"
                                 className={cn(
                                     "w-full justify-start text-start font-normal bg-background h-10 sm:h-11 border border-input",
@@ -1512,7 +1998,7 @@ export default function CaravanManagement() {
                             >
                                 <Calendar className="ltr:mr-2 rtl:ml-2 h-4 w-4 shrink-0" />
                                 {filterDate ? (
-                                    format(new Date(filterDate), "PPP", { locale: isRTL ? ar : undefined })
+                                    formatCaravanDate(filterDate, isRTL, 'PPP')
                                 ) : (
                                     <span>{isRTL ? 'اختر التاريخ...' : 'Choose Date...'}</span>
                                 )}
@@ -1521,7 +2007,7 @@ export default function CaravanManagement() {
                         <PopoverContent className="w-auto p-0" align="start">
                             <CalendarComponent
                                 mode="single"
-                                selected={filterDate ? new Date(filterDate) : undefined}
+                                selected={filterDate ? parseCalendarDate(filterDate) : undefined}
                                 onSelect={(date) => setFilterDate(date ? format(date, 'yyyy-MM-dd') : '')}
                                 initialFocus
                                 captionLayout="dropdown-buttons"
@@ -1532,6 +2018,7 @@ export default function CaravanManagement() {
                     </Popover>
                     {filterDate && (
                         <Button
+                            type="button"
                             variant="ghost"
                             size="icon"
                             className="absolute ltr:right-2 rtl:left-2 top-1/2 -translate-y-1/2 h-6 w-6 text-muted-foreground hover:text-foreground hover:bg-transparent"
@@ -1571,20 +2058,34 @@ export default function CaravanManagement() {
                 </h2>
                 <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 relative z-10">
                     <StatsCard
-                        title={isRTL ? 'إجمالي القوافل' : 'Total Caravans'}
-                        value={filteredCaravans.length.toString()}
+                        title={isRTL ? 'القوافل المكتملة' : 'Completed Caravans'}
+                        value={completedFilteredCaravans.length.toString()}
                         icon={Bus}
                     />
                     <StatsCard
                         title={isRTL ? 'إجمالي المشاركين' : 'Total Participants'}
-                        value={filteredCaravans.reduce((sum, c) => sum + (c.participants_count || 0), 0).toString()}
+                        value={nonCancelledFilteredCaravans.reduce((sum, c) => sum + (c.participants_count || 0), 0).toString()}
                         icon={Users}
                     />
                     <StatsCard
                         className="col-span-2 lg:col-span-1"
-                        title={isRTL ? 'آخر قافلة' : 'Most Recent'}
-                        value={filteredCaravans.length > 0 ? format(new Date(filteredCaravans[0].date), isRTL ? 'dd MMMM yyyy' : 'MMM dd, yyyy', { locale: isRTL ? ar : undefined }) : (isRTL ? 'لا يوجد' : 'None')}
-                        icon={Calendar}
+                        title={
+                            statusCounts.unrecorded > 0
+                                ? (isRTL ? 'بانتظار التسجيل' : 'Pending Recording')
+                                : statusCounts.upcoming > 0
+                                    ? (isRTL ? 'قوافل مجدولة قادمة' : 'Upcoming Scheduled')
+                                    : (isRTL ? 'آخر قافلة' : 'Most Recent')
+                        }
+                        value={
+                            statusCounts.unrecorded > 0
+                                ? statusCounts.unrecorded.toString()
+                                : statusCounts.upcoming > 0
+                                    ? statusCounts.upcoming.toString()
+                                    : completedFilteredCaravans.length > 0
+                                        ? formatCaravanDate(completedFilteredCaravans[0].date, isRTL, isRTL ? 'dd MMMM yyyy' : 'MMM dd, yyyy')
+                                        : (isRTL ? 'لا يوجد' : 'None')
+                        }
+                        icon={statusCounts.unrecorded > 0 ? AlertTriangle : Calendar}
                     />
                 </div>
             </div>
@@ -1596,22 +2097,68 @@ export default function CaravanManagement() {
                     {isRTL ? 'سجل القوافل' : 'Caravans Log'}
                 </h2>
                 <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-                {filteredCaravans.map(caravan => (
-                    <Card key={caravan.id} className="group relative overflow-hidden transition-all duration-300 hover:shadow-md hover:border-primary/40 bg-card/50 backdrop-blur-sm">
-                        <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary/50 to-primary"></div>
+                {filteredCaravans.map(caravan => {
+                    const lifecycle = getCaravanLifecycleState(caravan, todayIso);
+                    const displayName = getCaravanDisplayName(caravan, isRTL);
+                    const topAccentClass =
+                        lifecycle === 'unrecorded'
+                            ? 'from-amber-500 to-destructive'
+                            : lifecycle === 'upcoming'
+                                ? 'from-blue-400 to-blue-600'
+                                : lifecycle === 'cancelled'
+                                    ? 'from-muted-foreground/40 to-muted-foreground/60'
+                                    : 'from-primary/50 to-primary';
+                    const statusBadgeClass =
+                        lifecycle === 'unrecorded'
+                            ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/35'
+                            : lifecycle === 'upcoming'
+                                ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30'
+                                : lifecycle === 'cancelled'
+                                    ? 'bg-muted text-muted-foreground border-border'
+                                    : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30';
+                    const StatusIcon =
+                        lifecycle === 'unrecorded'
+                            ? AlertTriangle
+                            : lifecycle === 'upcoming'
+                                ? CalendarClock
+                                : lifecycle === 'cancelled'
+                                    ? XCircle
+                                    : CheckCircle2;
+
+                    return (
+                    <Card
+                        key={caravan.id}
+                        className={cn(
+                            'group relative overflow-hidden transition-all duration-300 hover:shadow-md bg-card/50 backdrop-blur-sm flex flex-col',
+                            lifecycle === 'unrecorded' && 'border-amber-500/50 hover:border-amber-500',
+                            lifecycle === 'upcoming' && 'border-blue-500/30 hover:border-blue-500/60',
+                            lifecycle === 'cancelled' && 'opacity-75 hover:opacity-100',
+                            lifecycle === 'completed' && 'hover:border-primary/40'
+                        )}
+                    >
+                        <div className={`absolute top-0 left-0 w-full h-1 bg-gradient-to-r ${topAccentClass}`}></div>
                         <CardHeader className="pb-2 pt-5">
                             <div className="flex justify-between items-start gap-4">
                                 <div className="space-y-2 min-w-0">
                                     <CardTitle className="text-lg font-bold group-hover:text-primary transition-colors truncate">
-                                        {caravan.name}
+                                        {displayName}
                                     </CardTitle>
-                                    <div className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-primary/10 text-primary border border-primary/20">
-                                        {getCaravanTypeLabel(caravan.type)}
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className={cn('inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border', statusBadgeClass)}>
+                                            <StatusIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                            {getLifecycleStatusLabel(lifecycle)}
+                                        </span>
+                                        {caravan.type && (
+                                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-primary/10 text-primary border border-primary/20">
+                                                {getCaravanTypeLabel(caravan.type)}
+                                            </span>
+                                        )}
                                     </div>
                                 </div>
                                 <DropdownMenu modal={false}>
                                     <DropdownMenuTrigger asChild>
                                         <Button
+                                            type="button"
                                             variant="ghost"
                                             className="h-8 w-8 p-0 shrink-0 hover:bg-primary/10"
                                             onClick={(e) => e.stopPropagation()}
@@ -1621,10 +2168,36 @@ export default function CaravanManagement() {
                                         </Button>
                                     </DropdownMenuTrigger>
                                     <DropdownMenuContent align="end">
-                                        <DropdownMenuItem onClick={() => handleEditCaravan(caravan)} className="cursor-pointer">
-                                            <Pencil className="ltr:mr-2 rtl:ml-2 h-4 w-4" />
-                                            {isRTL ? 'تعديل' : 'Edit'}
-                                        </DropdownMenuItem>
+                                        {lifecycle !== 'cancelled' && (
+                                            <DropdownMenuItem onClick={() => void handleEditCaravan(caravan)} className="cursor-pointer">
+                                                <Pencil className="ltr:mr-2 rtl:ml-2 h-4 w-4" />
+                                                {lifecycle === 'unrecorded'
+                                                    ? (isRTL ? 'استكمال البيانات' : 'Complete Data')
+                                                    : (isRTL ? 'تعديل' : 'Edit')}
+                                            </DropdownMenuItem>
+                                        )}
+                                        {(lifecycle === 'unrecorded' || lifecycle === 'upcoming') && (
+                                            <DropdownMenuItem
+                                                onClick={() => {
+                                                    setCaravanToCancel(caravan);
+                                                    setCancellationReason('');
+                                                    setIsCancelDialogOpen(true);
+                                                }}
+                                                className="text-amber-700 dark:text-amber-400 focus:text-amber-700 cursor-pointer"
+                                            >
+                                                <Ban className="ltr:mr-2 rtl:ml-2 h-4 w-4" />
+                                                {isRTL ? 'إلغاء القافلة' : 'Cancel Caravan'}
+                                            </DropdownMenuItem>
+                                        )}
+                                        {lifecycle === 'cancelled' && (
+                                            <DropdownMenuItem
+                                                onClick={() => void handleRestoreCaravan(caravan)}
+                                                className="cursor-pointer"
+                                            >
+                                                <RotateCcw className="ltr:mr-2 rtl:ml-2 h-4 w-4" />
+                                                {isRTL ? 'إعادة للجدولة' : 'Restore to Scheduled'}
+                                            </DropdownMenuItem>
+                                        )}
                                         <DropdownMenuItem onClick={() => exportCaravanDetails(caravan)} className="cursor-pointer">
                                             <Download className="ltr:mr-2 rtl:ml-2 h-4 w-4" />
                                             {isRTL ? 'تصدير الشيت' : 'Export Sheet'}
@@ -1643,7 +2216,7 @@ export default function CaravanManagement() {
                                 </DropdownMenu>
                             </div>
                         </CardHeader>
-                        <CardContent className="pt-4">
+                        <CardContent className="pt-4 flex-1 flex flex-col justify-between gap-4">
                             <div className="grid grid-cols-2 gap-y-4 gap-x-3 text-sm">
                                 <div className="flex flex-col gap-1.5 col-span-2">
                                     <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">{isRTL ? 'الموقع' : 'Location'}</span>
@@ -1651,7 +2224,9 @@ export default function CaravanManagement() {
                                         <div className="w-7 h-7 rounded-md bg-secondary/60 flex items-center justify-center shrink-0">
                                             <MapPin className="w-3.5 h-3.5 text-foreground/70" />
                                         </div>
-                                        <span className="truncate">{caravan.location}</span>
+                                        <span className={cn('truncate', !caravan.location && 'text-muted-foreground italic')}>
+                                            {caravan.location || (isRTL ? 'غير محدد بعد' : 'Not set yet')}
+                                        </span>
                                     </div>
                                 </div>
                                 
@@ -1661,7 +2236,7 @@ export default function CaravanManagement() {
                                         <div className="w-7 h-7 rounded-md bg-secondary/60 flex items-center justify-center shrink-0">
                                             <Calendar className="w-3.5 h-3.5 text-foreground/70" />
                                         </div>
-                                        <span className="truncate">{caravan.date ? format(new Date(caravan.date), isRTL ? 'dd MMM yyyy' : 'MMM dd, yyyy', { locale: isRTL ? ar : undefined }) : 'N/A'}</span>
+                                        <span className="truncate">{formatCaravanDate(caravan.date, isRTL)}</span>
                                     </div>
                                 </div>
 
@@ -1674,6 +2249,13 @@ export default function CaravanManagement() {
                                         <span className="truncate">{caravan.participants_count || 0}</span>
                                     </div>
                                 </div>
+
+                                {lifecycle === 'cancelled' && caravan.cancellation_reason && (
+                                    <div className="col-span-2 rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground border border-border/60">
+                                        <span className="font-semibold text-foreground/80">{isRTL ? 'سبب الإلغاء: ' : 'Cancellation reason: '}</span>
+                                        {caravan.cancellation_reason}
+                                    </div>
+                                )}
 
                                 {caravan.type === 'food_distribution' && (
                                     <>
@@ -1721,9 +2303,38 @@ export default function CaravanManagement() {
                                     </>
                                 )}
                             </div>
+
+                            {lifecycle === 'unrecorded' && (
+                                <div className="flex items-center gap-2 pt-3 border-t border-amber-500/25">
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        onClick={() => void handleEditCaravan(caravan)}
+                                        className="flex-1 h-9 text-xs font-semibold"
+                                    >
+                                        <CheckCircle2 className="h-3.5 w-3.5 ltr:mr-1.5 rtl:ml-1.5" aria-hidden="true" />
+                                        {isRTL ? 'استكمال البيانات' : 'Complete'}
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() => {
+                                            setCaravanToCancel(caravan);
+                                            setCancellationReason('');
+                                            setIsCancelDialogOpen(true);
+                                        }}
+                                        className="h-9 px-3 text-xs font-semibold border-destructive/40 text-destructive hover:bg-destructive hover:text-destructive-foreground"
+                                    >
+                                        <Ban className="h-3.5 w-3.5 ltr:mr-1 rtl:ml-1" aria-hidden="true" />
+                                        {isRTL ? 'إلغاء' : 'Cancel'}
+                                    </Button>
+                                </div>
+                            )}
                         </CardContent>
                     </Card>
-                ))}
+                    );
+                })}
                 {filteredCaravans.length === 0 && !loading && (
                     <div className="col-span-full flex flex-col items-center justify-center p-8 border rounded-lg border-dashed text-muted-foreground">
                         <Bus className="w-12 h-12 mb-2 opacity-20" />
@@ -1733,6 +2344,64 @@ export default function CaravanManagement() {
                 </div>
             </div>
 
+            {/* Monthly Pre-Scheduling Dialog */}
+            <ScheduleMonthCaravansDialog
+                open={isScheduleMonthOpen}
+                onOpenChange={setIsScheduleMonthOpen}
+                isRTL={isRTL}
+                userId={user?.id}
+                branchId={resolvedBranchId}
+                onSaved={() => {
+                    invalidateCaravanQueries();
+                    void fetchCaravans();
+                }}
+            />
+
+            {/* Cancel Scheduled Caravan Confirmation Dialog */}
+            <AlertDialog open={isCancelDialogOpen} onOpenChange={(open) => {
+                setIsCancelDialogOpen(open);
+                if (!open && !isCancelling) {
+                    setCaravanToCancel(null);
+                    setCancellationReason('');
+                }
+            }}>
+                <AlertDialogContent dir={isRTL ? 'rtl' : 'ltr'}>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>{isRTL ? 'تأكيد إلغاء القافلة' : 'Confirm Caravan Cancellation'}</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            {isRTL
+                                ? `هل أنت متأكد من إلغاء القافلة "${caravanToCancel ? getCaravanDisplayName(caravanToCancel, isRTL) : ''}"؟ سيتم إزالة تنبيه عدم التسجيل وحفظ القافلة بحالة ملغاة.`
+                                : `Are you sure you want to cancel "${caravanToCancel ? getCaravanDisplayName(caravanToCancel, isRTL) : ''}"? This clears the unrecorded alert and marks the caravan as cancelled.`}
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <div className="space-y-2 py-2">
+                        <Label htmlFor="caravan-cancel-reason" className="text-sm font-medium">
+                            {isRTL ? 'سبب الإلغاء (اختياري)' : 'Cancellation Reason (Optional)'}
+                        </Label>
+                        <Input
+                            id="caravan-cancel-reason"
+                            value={cancellationReason}
+                            onChange={(e) => setCancellationReason(e.target.value)}
+                            placeholder={isRTL ? 'مثال: تأجيل أو ظروف جوية' : 'e.g., Weather or rescheduled'}
+                            className="h-10"
+                        />
+                    </div>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel disabled={isCancelling}>{isRTL ? 'تراجع' : 'Back'}</AlertDialogCancel>
+                        <AlertDialogAction
+                            onClick={(e) => {
+                                e.preventDefault();
+                                void handleCancelCaravan();
+                            }}
+                            disabled={isCancelling}
+                            className="bg-destructive hover:bg-destructive/90"
+                        >
+                            {isCancelling ? (isRTL ? 'جاري الإلغاء...' : 'Cancelling...') : (isRTL ? 'تأكيد الإلغاء' : 'Confirm Cancel')}
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+
             {/* Delete Confirmation Dialog */}
             <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
                 <AlertDialogContent>
@@ -1740,8 +2409,8 @@ export default function CaravanManagement() {
                         <AlertDialogTitle>{isRTL ? 'تأكيد الحذف' : 'Confirm Deletion'}</AlertDialogTitle>
                         <AlertDialogDescription>
                             {isRTL
-                                ? `هل أنت متأكد من حذف القافلة "${caravanToDelete?.name}"؟ سيتم حذف جميع المشاركين المسجلين في هذه القافلة.`
-                                : `Are you sure you want to delete the caravan "${caravanToDelete?.name}"? All registered participants will be deleted.`}
+                                ? `هل أنت متأكد من حذف القافلة "${caravanToDelete ? getCaravanDisplayName(caravanToDelete, isRTL) : ''}"؟ سيتم حذف جميع المشاركين المسجلين في هذه القافلة.`
+                                : `Are you sure you want to delete the caravan "${caravanToDelete ? getCaravanDisplayName(caravanToDelete, isRTL) : ''}"? All registered participants will be deleted.`}
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>

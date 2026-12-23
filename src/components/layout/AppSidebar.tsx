@@ -59,10 +59,12 @@ import {
 import { cn } from '@/lib/utils';
 import { supabase } from '@/integrations/supabase/client';
 import { isEligibleForEmotionalBalance } from '@/utils/emotionalBalance';
+import { useUnrecordedCaravans } from '@/hooks/useUnrecordedCaravans';
 import { useState, useEffect } from 'react';
 
 export function AppSidebar() {
   const { user, profile, signOut, primaryRole, features = [] } = useAuth();
+  const { count: unrecordedCaravansCount } = useUnrecordedCaravans();
   const { t, language, setLanguage, isRTL } = useLanguage();
   const { activeBranch, branches, setActiveBranch, canViewAllBranches } = useBranch();
   const resolvedBranch =
@@ -219,6 +221,7 @@ export function AppSidebar() {
     { title: t('nav.activityStructure'), url: '/admin/activity-structure', icon: GitFork },
     { title: t('nav.badges'), url: '/supervisor/badges', icon: Trophy },
     { title: t('nav.reports'), url: '/admin/reports', icon: BarChart3 },
+    { title: t('nav.caravans'), url: '/caravans', icon: Bus },
     { title: isRTL ? 'الكورسات' : 'Courses', url: '/courses', icon: Activity },
     { title: courseReportsTitle, url: '/courses/reports', icon: GraduationCap },
     { title: isRTL ? 'المدربين' : 'Trainers', url: '/trainers', icon: UserCheck },
@@ -631,6 +634,7 @@ export function AppSidebar() {
             <SidebarMenu>
               {navItems.map((item) => {
                 const isRed = item.url === '/my-fines';
+                const showCaravanAlertBadge = item.url === '/caravans' && unrecordedCaravansCount > 0;
                 return (
                   <SidebarMenuItem key={item.title}>
                     <SidebarMenuButton
@@ -638,16 +642,32 @@ export function AppSidebar() {
                       isActive={location.pathname === item.url}
                       tooltip={item.title}
                       className={cn(
-                        isRed && "text-red-600 dark:text-red-400 font-bold hover:text-red-700 dark:hover:text-red-300 hover:bg-red-500/10"
+                        isRed && "text-red-600 dark:text-red-400 font-bold hover:text-red-700 dark:hover:text-red-300 hover:bg-red-500/10",
+                        showCaravanAlertBadge && "text-amber-700 dark:text-amber-300 font-semibold hover:bg-amber-500/10"
                       )}
                     >
                       <NavLink
                         to={item.url}
                         onClick={handleNavClick}
-                        className={cn(isRed && "text-red-600 dark:text-red-400 font-bold flex items-center gap-2")}
+                        className={cn(
+                          "flex items-center gap-2",
+                          isRed && "text-red-600 dark:text-red-400 font-bold"
+                        )}
                       >
-                        <item.icon className={cn("h-4 w-4", isRed && "text-red-600 dark:text-red-400")} />
-                        <span className={cn(isRed && "text-red-600 dark:text-red-400 font-bold")}>{item.title}</span>
+                        <item.icon className={cn("h-4 w-4 shrink-0", isRed && "text-red-600 dark:text-red-400", showCaravanAlertBadge && "text-amber-600 dark:text-amber-400")} />
+                        <span className={cn("truncate", isRed && "text-red-600 dark:text-red-400 font-bold")}>{item.title}</span>
+                        {showCaravanAlertBadge && (
+                          <span
+                            className="ms-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-600 px-1.5 text-[11px] font-bold text-white"
+                            aria-label={
+                              isRTL
+                                ? `${unrecordedCaravansCount} قافلة لم يتم تسجيلها`
+                                : `${unrecordedCaravansCount} unrecorded caravans`
+                            }
+                          >
+                            {unrecordedCaravansCount}
+                          </span>
+                        )}
                       </NavLink>
                     </SidebarMenuButton>
                   </SidebarMenuItem>

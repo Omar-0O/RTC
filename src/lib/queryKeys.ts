@@ -105,6 +105,7 @@ export const queryKeys = {
     all: ['caravans'] as const,
     list: () => ['caravans', 'list'] as const,
     detail: (id: string) => ['caravans', 'detail', id] as const,
+    unrecorded: (branchId?: string | null) => ['caravans', 'unrecorded', branchId ?? 'all'] as const,
   },
 
   // ── Branches ──────────────────────────────────────────────────────

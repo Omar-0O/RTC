@@ -685,17 +685,21 @@ export type Database = {
           bag_contents: string[] | null
           branch_id: string | null
           bus_arrival_time: string | null
+          cancellation_reason: string | null
+          cancelled_at: string | null
+          completed_at: string | null
           created_at: string | null
           created_by: string | null
           date: string
           id: string
-          location: string
+          location: string | null
           move_time: string | null
-          name: string
+          name: string | null
           return_time: string | null
+          status: string
           target_meals: number | null
           total_bags: number | null
-          type: string
+          type: string | null
           updated_at: string | null
         }
         ComputedFields: never
@@ -705,17 +709,21 @@ export type Database = {
           bag_contents?: string[] | null
           branch_id?: string | null
           bus_arrival_time?: string | null
+          cancellation_reason?: string | null
+          cancelled_at?: string | null
+          completed_at?: string | null
           created_at?: string | null
           created_by?: string | null
           date: string
           id?: string
-          location: string
+          location?: string | null
           move_time?: string | null
-          name: string
+          name?: string | null
           return_time?: string | null
+          status?: string
           target_meals?: number | null
           total_bags?: number | null
-          type: string
+          type?: string | null
           updated_at?: string | null
         }
         Update: {
@@ -724,17 +732,21 @@ export type Database = {
           bag_contents?: string[] | null
           branch_id?: string | null
           bus_arrival_time?: string | null
+          cancellation_reason?: string | null
+          cancelled_at?: string | null
+          completed_at?: string | null
           created_at?: string | null
           created_by?: string | null
           date?: string
           id?: string
-          location?: string
+          location?: string | null
           move_time?: string | null
-          name?: string
+          name?: string | null
           return_time?: string | null
+          status?: string
           target_meals?: number | null
           total_bags?: number | null
-          type?: string
+          type?: string | null
           updated_at?: string | null
         }
         Relationships: [

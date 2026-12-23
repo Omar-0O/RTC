@@ -7,6 +7,7 @@ import { isDeactivatedUser } from '@/services/auth.service';
 import { isEligibleForEmotionalBalance } from '@/utils/emotionalBalance';
 import { ForcePasswordChangeDialog } from '@/components/auth/ForcePasswordChangeDialog';
 import { BranchFilterSelect } from '@/components/common/BranchFilterSelect';
+import { UnrecordedCaravansBanner } from '@/components/caravans/UnrecordedCaravansBanner';
 import logo from '@/assets/logo.webp';
 
 export function AppLayout() {
@@ -52,6 +53,7 @@ export function AppLayout() {
             <BranchFilterSelect className="w-[150px] sm:w-[180px] shrink-0" />
           </header>
           <main className="flex-1 overflow-auto p-4 lg:p-6">
+            <UnrecordedCaravansBanner />
             <Outlet />
           </main>
         </SidebarInset>
