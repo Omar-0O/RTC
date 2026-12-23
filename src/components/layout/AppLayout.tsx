@@ -3,6 +3,7 @@ import { SidebarProvider, SidebarTrigger, SidebarInset } from '@/components/ui/s
 import { AppSidebar } from './AppSidebar';
 import { Separator } from '@/components/ui/separator';
 import { useAuth } from '@/contexts/AuthContext';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { isDeactivatedUser } from '@/services/auth.service';
 import { isEligibleForEmotionalBalance } from '@/utils/emotionalBalance';
 import { ForcePasswordChangeDialog } from '@/components/auth/ForcePasswordChangeDialog';
@@ -11,7 +12,8 @@ import { UnrecordedCaravansBanner } from '@/components/caravans/UnrecordedCarava
 import logo from '@/assets/logo.webp';
 
 export function AppLayout() {
-  const { user, profile } = useAuth();
+  const { user, profile, primaryRole } = useAuth();
+  const { isRTL } = useLanguage();
   const location = useLocation();
 
   const isKioskUser =
@@ -43,12 +45,12 @@ export function AppLayout() {
               <img src={logo} alt="RTC Logo" fetchPriority="high" className="h-10 w-10 rounded-md object-cover" />
             </Link>
             <div className="flex-1 min-w-0">
-              <h1 className="text-lg font-semibold truncate">
+              <p className="text-sm sm:text-base font-semibold truncate text-muted-foreground">
+                {primaryRole === 'executive' && (isRTL ? 'المدير الفني • عرض ومتابعة كل الفروع' : 'Technical Director • All Branches')}
                 {user?.role === 'admin' && 'Admin Dashboard'}
-                {user?.role === 'executive' && 'Technical Director Dashboard'}
                 {user?.role === 'supervisor' && 'Head of Branch Dashboard'}
                 {user?.role === 'volunteer' && 'Volunteer Platform'}
-              </h1>
+              </p>
             </div>
             <BranchFilterSelect className="w-[150px] sm:w-[180px] shrink-0" />
           </header>

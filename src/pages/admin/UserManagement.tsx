@@ -592,7 +592,7 @@ export default function UserManagement() {
           }
           if (!open) resetForm();
         }}>
-          {['admin', 'executive', 'head_hr', 'branch_admin'].includes(primaryRole) && (
+          {['admin', 'head_hr', 'branch_admin'].includes(primaryRole) && (
             <div className="flex flex-col xs:flex-row gap-2 w-full sm:w-auto">
               <Button variant="outline" onClick={handleExportUsers} className="w-full xs:w-auto">
                 <Download className="h-4 w-4 ltr:mr-2 rtl:ml-2" />

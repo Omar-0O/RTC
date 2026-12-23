@@ -255,10 +255,17 @@ export default function CourseReports() {
         </Badge>
       );
     }
+    if (status === 'stopped') {
+      return (
+        <Badge className="bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30 hover:bg-rose-500/20">
+          {ar('متوقف / مكمّلش', 'Stopped / Incomplete')}
+        </Badge>
+      );
+    }
     if (status === 'in_progress') {
       return (
         <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 hover:bg-amber-500/20">
-          {ar('جاري (لم يكتمل)', 'In Progress')}
+          {ar('جاري حالياً', 'In Progress')}
         </Badge>
       );
     }
@@ -342,6 +349,7 @@ export default function CourseReports() {
       addKpiRow(ar('الكورسات المكتملة (كل المحاضرات تمت)', 'Completed Courses'), kpis.completedCourses, XlsxStyle.TextRight, XlsxStyle.EmeraldHighlightInt);
       addKpiRow(ar('الكورسات التي لم تكتمل بعد', 'Incomplete Courses'), kpis.incompleteCourses, XlsxStyle.AmberTextRight, XlsxStyle.AmberIntCenter);
       addKpiRow(ar('— منها جارية حالياً', '— In Progress'), kpis.inProgressCourses, XlsxStyle.TextRightZebra, XlsxStyle.IntCenterZebra);
+      addKpiRow(ar('— منها متوقفة / مكمّلتش بعد موعدها', '— Stopped / Overdue'), kpis.stoppedCourses, XlsxStyle.AmberTextRight, XlsxStyle.RoseStatusCenter);
       addKpiRow(ar('— منها لم تبدأ بعد', '— Not Started'), kpis.notStartedCourses, XlsxStyle.TextRight, XlsxStyle.IntCenter);
       addKpiRow(ar('كورسات مسجل بها مستفيدون', 'Courses With Beneficiaries'), kpis.coursesWithBeneficiaries, XlsxStyle.TextRightZebra, XlsxStyle.EmeraldHighlightInt);
       addKpiRow(ar('كورسات بدون مستفيدين (0 مستفيد)', 'Courses Without Beneficiaries'), kpis.coursesWithoutBeneficiaries, XlsxStyle.AmberTextRight, XlsxStyle.AmberIntCenter);
@@ -363,10 +371,12 @@ export default function CourseReports() {
         XlsxStyle.EmeraldHighlightInt
       );
       addKpiRow(ar('إجمالي الحضور الفعلي المسجل', 'Recorded Present Attendance'), kpis.totalPresentAttendance, XlsxStyle.TextRightZebra, XlsxStyle.IntCenterZebra);
+      addKpiRow(ar('نسبة حضور المستفيدين %', 'Beneficiary Attendance Rate %'), `${kpis.beneficiaryAttendanceRate}%`, XlsxStyle.BoldTextRight, XlsxStyle.EmeraldStatusCenter);
       addKpiRow(ar('إجمالي المحاضرات', 'Total Lectures'), kpis.totalLectures, XlsxStyle.TextRight, XlsxStyle.IntCenter);
       addKpiRow(ar('المحاضرات المكتملة', 'Completed Lectures'), kpis.completedLectures, XlsxStyle.TextRightZebra, XlsxStyle.EmeraldHighlightInt);
       addKpiRow(ar('المحاضرات المتبقية (مجدولة)', 'Scheduled Lectures'), kpis.scheduledLectures, XlsxStyle.TextRight, XlsxStyle.IntCenter);
       addKpiRow(ar('المحاضرات الملغاة', 'Cancelled Lectures'), kpis.cancelledLectures, XlsxStyle.TextRightZebra, XlsxStyle.MutedIntCenter);
+      addKpiRow(ar('نسبة إلغاء المحاضرات %', 'Lecture Cancellation Rate %'), `${kpis.lectureCancellationRate}%`, XlsxStyle.AmberTextRight, XlsxStyle.AmberStatusCenter);
       addKpiRow(
         ar('المحاضرات المتأخرة (فات موعدها ولم تُغلق)', 'Overdue Unclosed Lectures'),
         kpis.overdueLectures,
@@ -436,8 +446,8 @@ export default function CourseReports() {
           ? ar('مكتمل', 'Completed')
           : s === 'in_progress'
             ? ar('جاري (لم يكتمل)', 'In Progress')
-            : s === 'no_lectures'
-              ? ar('بدون محاضرات', 'No Lectures')
+            : s === 'stopped'
+              ? ar('متوقف / مكمّلش', 'Stopped')
               : ar('لم يبدأ بعد', 'Not Started');
 
       const statusStyle = (s: CourseCompletionStatus) =>
@@ -445,7 +455,7 @@ export default function CourseReports() {
           ? XlsxStyle.EmeraldStatusCenter
           : s === 'in_progress'
             ? XlsxStyle.AmberStatusCenter
-            : s === 'no_lectures'
+            : s === 'stopped'
               ? XlsxStyle.RoseStatusCenter
               : XlsxStyle.MutedTextCenter;
 
@@ -683,6 +693,7 @@ export default function CourseReports() {
                 <SelectItem value="completed">{ar('مكتمل فقط', 'Completed')}</SelectItem>
                 <SelectItem value="incomplete">{ar('لسه مكملش (الكل)', 'Incomplete (All)')}</SelectItem>
                 <SelectItem value="in_progress">{ar('جاري حالياً', 'In Progress')}</SelectItem>
+                <SelectItem value="stopped">{ar('متوقف / مكمّلش', 'Stopped / Overdue')}</SelectItem>
                 <SelectItem value="not_started">{ar('لم يبدأ بعد', 'Not Started')}</SelectItem>
               </SelectContent>
             </Select>
@@ -749,8 +760,8 @@ export default function CourseReports() {
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground">
                 {ar(
-                  `${kpis.inProgressCourses} جاري • ${kpis.notStartedCourses} لم يبدأ`,
-                  `${kpis.inProgressCourses} active • ${kpis.notStartedCourses} not started`,
+                  `${kpis.inProgressCourses} جاري • ${kpis.stoppedCourses} متوقف • ${kpis.notStartedCourses} لم يبدأ`,
+                  `${kpis.inProgressCourses} active • ${kpis.stoppedCourses} stopped • ${kpis.notStartedCourses} not started`,
                 )}
               </CardContent>
             </Card>
@@ -791,8 +802,8 @@ export default function CourseReports() {
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground">
                 {ar(
-                  `حضور فعلي مسجل: ${kpis.totalPresentAttendance.toLocaleString('ar-EG')}`,
-                  `Present check-ins: ${kpis.totalPresentAttendance.toLocaleString('en-US')}`,
+                  `حضور فعلي: ${kpis.totalPresentAttendance.toLocaleString('ar-EG')} (${kpis.beneficiaryAttendanceRate}%)`,
+                  `Present check-ins: ${kpis.totalPresentAttendance.toLocaleString('en-US')} (${kpis.beneficiaryAttendanceRate}%)`,
                 )}
               </CardContent>
             </Card>
@@ -827,8 +838,8 @@ export default function CourseReports() {
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground">
                 {ar(
-                  `${kpis.completedLectures} تمت / ${kpis.totalLectures} (${kpis.cancelledLectures} ملغاة)`,
-                  `${kpis.completedLectures} / ${kpis.totalLectures} (${kpis.cancelledLectures} cancelled)`,
+                  `${kpis.completedLectures} تمت / ${kpis.totalLectures} • ملغاة: ${kpis.cancelledLectures} (${kpis.lectureCancellationRate}%)`,
+                  `${kpis.completedLectures} / ${kpis.totalLectures} • Cancelled: ${kpis.cancelledLectures} (${kpis.lectureCancellationRate}%)`,
                 )}
               </CardContent>
             </Card>

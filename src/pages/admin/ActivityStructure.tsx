@@ -97,7 +97,7 @@ export default function ActivityStructure(): React.ReactElement {
 
   const canManage = useMemo(() => {
     if (canManageServer) return true;
-    if (primaryRole === 'admin' || primaryRole === 'executive') return true;
+    if (primaryRole === 'admin') return true;
     if (['branch_admin', 'supervisor', 'head_hr'].includes(primaryRole)) {
       return Boolean(userBranchId && effectiveBranchId && userBranchId === effectiveBranchId);
     }

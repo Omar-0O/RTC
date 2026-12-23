@@ -418,7 +418,7 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
           </div>
           <div className="grid gap-2">
             <Label htmlFor="level">{t('users.level')}</Label>
-            <Select value={formLevel} onValueChange={(value) => setFormLevel(value as VolunteerLevel)} disabled={!['admin', 'executive', 'head_hr'].includes(primaryRole)}>
+            <Select value={formLevel} onValueChange={(value) => setFormLevel(value as VolunteerLevel)} disabled={!['admin', 'head_hr'].includes(primaryRole)}>
               <SelectTrigger>
                 <SelectValue placeholder={t('users.level')} />
               </SelectTrigger>
@@ -458,7 +458,7 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
           <Select
             value={formCommitteeId || 'none'}
             onValueChange={(val) => setFormCommitteeId(val === 'none' ? '' : val)}
-            disabled={!['admin', 'executive', 'head_hr', 'hr'].includes(primaryRole)}
+            disabled={!['admin', 'head_hr', 'hr'].includes(primaryRole)}
           >
             <SelectTrigger>
               <SelectValue placeholder={t('users.committee')} />

@@ -45,10 +45,9 @@ export interface TargetContext {
   isAshbal: boolean
 }
 
-const GLOBAL_ADMIN_ROLES = new Set<AppRole>(['admin', 'executive'])
+const GLOBAL_ADMIN_ROLES = new Set<AppRole>(['admin'])
 const USER_CREATE_ROLES = new Set<AppRole>([
   'admin',
-  'executive',
   'head_hr',
   'hr',
   'branch_admin',
@@ -255,10 +254,7 @@ export function assertCanAssignRole(requester: RequesterContext, targetRole: App
   if (requester.roles.includes('admin')) return
 
   if (requester.roles.includes('executive')) {
-    if (targetRole === 'admin' || targetRole === 'executive') {
-      throw httpError('Forbidden: only admins can assign admin or technical director roles', 403)
-    }
-    return
+    throw httpError('Forbidden: technical director account is read-only', 403)
   }
 
   if (!DELEGATED_TARGET_ROLES.has(targetRole)) {

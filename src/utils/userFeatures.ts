@@ -25,7 +25,6 @@ export const ALL_FEATURES: readonly UserFeatureItem[] = [
 export const GROUP_SUBMISSION_LEADER_ROLES: readonly string[] = [
   'admin',
   'branch_admin',
-  'executive',
   'supervisor',
   'committee_leader',
   'head_hr',
@@ -43,8 +42,9 @@ export const GROUP_SUBMISSION_LEADER_ROLES: readonly string[] = [
 
 export const getRoleDefaultFeatures = (role: UserRole): string[] => {
   switch (role) {
-    case 'admin':
     case 'executive':
+      return ['reports_view'];
+    case 'admin':
     case 'branch_admin':
       return [
         'courses_management',

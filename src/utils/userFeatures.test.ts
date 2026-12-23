@@ -38,6 +38,12 @@ describe('userFeatures utility', () => {
     expect(volunteerDefaults.length).toBe(0);
   });
 
+  it('restricts Technical Director (executive) to read-only reports_view without group submission', () => {
+    expect(getRoleDefaultFeatures('executive')).toEqual(['reports_view']);
+    expect(canSubmitGroupActivity('executive', [])).toBe(false);
+    expect(canSubmitGroupActivity(['executive'], [])).toBe(false);
+  });
+
   describe('canSubmitGroupActivity', () => {
     it('returns true for leader roles even without custom features', () => {
       for (const role of GROUP_SUBMISSION_LEADER_ROLES) {

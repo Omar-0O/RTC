@@ -15,6 +15,7 @@ import {
   Calendar,
   GraduationCap,
   FileCheck,
+  FileSpreadsheet,
   UserCheck,
   Award,
   PhoneCall,
@@ -299,11 +300,19 @@ export function AppSidebar() {
     { title: t('nav.profile'), url: '/profile', icon: User },
   ];
 
+  const executiveNavItems = [
+    { title: isRTL ? 'لوحة المدير الفني' : 'Technical Director', url: '/executive', icon: BarChart3 },
+    { title: isRTL ? 'مركز استخراج الشيتات' : 'Data Export Center', url: '/executive/exports', icon: FileSpreadsheet },
+    { title: courseReportsTitle, url: '/courses/reports', icon: GraduationCap },
+    { title: quranReportsTitle, url: '/admin/quran-reports', icon: BookOpen },
+  ];
+
   const getNavItems = () => {
     switch (primaryRole) {
       case 'admin':
-      case 'executive':
         return adminNavItems;
+      case 'executive':
+        return executiveNavItems;
       case 'supervisor':
         return supervisorNavItems;
       case 'committee_leader':
@@ -436,8 +445,8 @@ export function AppSidebar() {
 
   let navItems = getNavItems();
 
-  // Dynamically add navigation items based on custom features
-  if (features && features.length > 0) {
+  // Dynamically add navigation items based on custom features (skipped for Technical Director's focused sidebar)
+  if (primaryRole !== 'executive' && features && features.length > 0) {
     const featureItems = [
       {
         feature: 'courses_management',
@@ -522,29 +531,31 @@ export function AppSidebar() {
     });
   }
 
-  // Ensure organizers always see their management pages regardless of role
-  if (!navItems.some(i => i.url === '/my-courses')) {
-    navItems = [...navItems, { title: isRTL ? 'كورساتي' : 'My Courses', url: '/my-courses', icon: GraduationCap }];
-  }
+  // Ensure organizers always see their management pages regardless of role (skipped for Technical Director)
+  if (primaryRole !== 'executive') {
+    if (!navItems.some(i => i.url === '/my-courses')) {
+      navItems = [...navItems, { title: isRTL ? 'كورساتي' : 'My Courses', url: '/my-courses', icon: GraduationCap }];
+    }
 
-  if (isCircleOrganizer && !navItems.some(i => i.url === '/my-quran-circles')) {
-    navItems = [...navItems, { title: isRTL ? 'حلقاتي' : 'My Circles', url: '/my-quran-circles', icon: BookOpen }];
-  }
+    if (isCircleOrganizer && !navItems.some(i => i.url === '/my-quran-circles')) {
+      navItems = [...navItems, { title: isRTL ? 'حلقاتي' : 'My Circles', url: '/my-quran-circles', icon: BookOpen }];
+    }
 
-  // Ensure event organizers always see My Events
-  if (isEventOrganizer && !navItems.some(i => i.url === '/my-events')) {
-    navItems = [...navItems, { title: isRTL ? 'إيفينتاتي' : 'My Events', url: '/my-events', icon: Calendar }];
-  }
+    // Ensure event organizers always see My Events
+    if (isEventOrganizer && !navItems.some(i => i.url === '/my-events')) {
+      navItems = [...navItems, { title: isRTL ? 'إيفينتاتي' : 'My Events', url: '/my-events', icon: Calendar }];
+    }
 
-  // Ensure admin, executive (Technical Director), and branch_admin see Fines Management
-  const isAdminOrBranchAdmin = ['admin', 'executive', 'branch_admin'].includes(primaryRole) || features?.includes('fines_management');
-  if (isAdminOrBranchAdmin && !navItems.some(i => i.url === '/admin/fines')) {
-    navItems = [...navItems, { title: isRTL ? 'إدارة الغرامات' : 'Fines Management', url: '/admin/fines', icon: FileCheck }];
-  }
+    // Ensure admin and branch_admin see Fines Management
+    const isAdminOrBranchAdmin = ['admin', 'branch_admin'].includes(primaryRole) || features?.includes('fines_management');
+    if (isAdminOrBranchAdmin && !navItems.some(i => i.url === '/admin/fines')) {
+      navItems = [...navItems, { title: isRTL ? 'إدارة الغرامات' : 'Fines Management', url: '/admin/fines', icon: FileCheck }];
+    }
 
-  // Ensure ANY user with active unpaid fines sees "غراماتك" (/my-fines)
-  if (hasActiveFines && !navItems.some(i => i.url === '/my-fines')) {
-    navItems = [...navItems, { title: isRTL ? 'غراماتك' : 'Your Fines', url: '/my-fines', icon: AlertTriangle }];
+    // Ensure ANY user with active unpaid fines sees "غراماتك" (/my-fines)
+    if (hasActiveFines && !navItems.some(i => i.url === '/my-fines')) {
+      navItems = [...navItems, { title: isRTL ? 'غراماتك' : 'Your Fines', url: '/my-fines', icon: AlertTriangle }];
+    }
   }
 
   const showEmotionalBalance =

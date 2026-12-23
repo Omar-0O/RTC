@@ -1,6 +1,7 @@
 import { supabase } from '@/integrations/supabase/client';
+import { getLocalIsoDate } from '@/utils/caravanSchedule';
 
-export type CourseCompletionStatus = 'completed' | 'in_progress' | 'not_started';
+export type CourseCompletionStatus = 'completed' | 'in_progress' | 'stopped' | 'not_started';
 
 export interface CourseReportItem {
   id: string;
@@ -22,6 +23,8 @@ export interface CourseReportItem {
   cancelledLectures: number;
   overdueLectures: number;
   completionRate: number;
+  attendanceRate: number;
+  cancellationRate: number;
   status: CourseCompletionStatus;
   registeredCount: number;
   hasBeneficiaries: boolean;
@@ -82,6 +85,7 @@ export interface CourseReportsKPIs {
   totalCourses: number;
   completedCourses: number;
   inProgressCourses: number;
+  stoppedCourses: number;
   notStartedCourses: number;
   incompleteCourses: number;
   coursesWithBeneficiaries: number;
@@ -95,7 +99,9 @@ export interface CourseReportsKPIs {
   cancelledLectures: number;
   overdueLectures: number;
   lectureCompletionRate: number;
+  lectureCancellationRate: number;
   totalPresentAttendance: number;
+  beneficiaryAttendanceRate: number;
   coursesWithCertificates: number;
   totalCertificateEligible: number;
   coursesWithoutOrganizers: number;
@@ -159,12 +165,17 @@ export function classifyCourseCompletion(params: {
   completedLectures: number;
   scheduledLectures: number;
   cancelledLectures: number;
+  overdueLectures?: number;
+  endDate?: string | null;
+  todayIso?: string;
 }): { status: CourseCompletionStatus; completionRate: number } {
   const effectiveTotal = Math.max(
     params.totalLectures,
     params.completedLectures + params.scheduledLectures + params.cancelledLectures,
   );
   const activeTarget = Math.max(effectiveTotal - params.cancelledLectures, 0);
+  const overdue = params.overdueLectures ?? 0;
+  const todayIso = params.todayIso ?? getLocalIsoDate();
 
   if (effectiveTotal === 0) {
     return { status: 'not_started', completionRate: 0 };
@@ -177,9 +188,19 @@ export function classifyCourseCompletion(params: {
     return { status: 'completed', completionRate: 100 };
   }
 
+  const denom = activeTarget > 0 ? activeTarget : effectiveTotal;
+  const rate =
+    params.completedLectures > 0 ? Math.min(99, Math.round((params.completedLectures / denom) * 100)) : 0;
+
+  const allLecturesCancelled = params.cancelledLectures > 0 && activeTarget === 0;
+  const passedEndDate = Boolean(params.endDate && params.endDate.slice(0, 10) < todayIso);
+  const stalledWithOnlyOverdue = overdue > 0 && params.scheduledLectures <= overdue;
+
+  if (allLecturesCancelled || passedEndDate || stalledWithOnlyOverdue) {
+    return { status: 'stopped', completionRate: rate };
+  }
+
   if (params.completedLectures > 0) {
-    const denom = activeTarget > 0 ? activeTarget : effectiveTotal;
-    const rate = Math.min(99, Math.round((params.completedLectures / denom) * 100));
     return { status: 'in_progress', completionRate: rate };
   }
 
@@ -189,6 +210,7 @@ export function classifyCourseCompletion(params: {
 export function buildCourseReportsKPIs(items: CourseReportItem[]): CourseReportsKPIs {
   let completedCourses = 0;
   let inProgressCourses = 0;
+  let stoppedCourses = 0;
   let notStartedCourses = 0;
   let coursesWithBeneficiaries = 0;
   let coursesWithoutBeneficiaries = 0;
@@ -209,6 +231,7 @@ export function buildCourseReportsKPIs(items: CourseReportItem[]): CourseReports
   for (const c of items) {
     if (c.status === 'completed') completedCourses++;
     else if (c.status === 'in_progress') inProgressCourses++;
+    else if (c.status === 'stopped') stoppedCourses++;
     else notStartedCourses++;
 
     if (c.hasBeneficiaries) coursesWithBeneficiaries++;
@@ -233,13 +256,20 @@ export function buildCourseReportsKPIs(items: CourseReportItem[]): CourseReports
   const activeLectures = Math.max(totalLectures - cancelledLectures, 0);
   const lectureCompletionRate =
     activeLectures > 0 ? Math.min(100, Math.round((completedLectures / activeLectures) * 100)) : 0;
+  const lectureCancellationRate =
+    totalLectures > 0 ? Math.min(100, Math.round((cancelledLectures / totalLectures) * 100)) : 0;
+  const beneficiaryAttendanceRate =
+    totalBeneficiaryLecturesCompleted > 0
+      ? Math.min(100, Math.round((totalPresentAttendance / totalBeneficiaryLecturesCompleted) * 100))
+      : 0;
 
   return {
     totalCourses: items.length,
     completedCourses,
     inProgressCourses,
+    stoppedCourses,
     notStartedCourses,
-    incompleteCourses: inProgressCourses + notStartedCourses,
+    incompleteCourses: inProgressCourses + stoppedCourses + notStartedCourses,
     coursesWithBeneficiaries,
     coursesWithoutBeneficiaries,
     totalRegistered,
@@ -251,7 +281,9 @@ export function buildCourseReportsKPIs(items: CourseReportItem[]): CourseReports
     cancelledLectures,
     overdueLectures,
     lectureCompletionRate,
+    lectureCancellationRate,
     totalPresentAttendance,
+    beneficiaryAttendanceRate,
     coursesWithCertificates,
     totalCertificateEligible,
     coursesWithoutOrganizers,
@@ -479,7 +511,7 @@ export async function fetchCourseReportsData(
     }
   }
 
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = getLocalIsoDate();
 
   const lectureStats = new Map<
     string,
@@ -549,7 +581,18 @@ export async function fetchCourseReportsData(
       completedLectures: ls.completed,
       scheduledLectures: ls.scheduled,
       cancelledLectures: ls.cancelled,
+      overdueLectures: ls.overdue,
+      endDate: c.end_date,
+      todayIso,
     });
+    const beneficiaryLecturesCompleted = bs.count * ls.completed;
+    const presentCount = presentByCourse.get(c.id) ?? 0;
+    const attendanceRate =
+      beneficiaryLecturesCompleted > 0
+        ? Math.min(100, Math.round((presentCount / beneficiaryLecturesCompleted) * 100))
+        : 0;
+    const cancellationRate =
+      totalLectures > 0 ? Math.min(100, Math.round((ls.cancelled / totalLectures) * 100)) : 0;
 
     return {
       id: c.id,
@@ -571,12 +614,14 @@ export async function fetchCourseReportsData(
       cancelledLectures: ls.cancelled,
       overdueLectures: ls.overdue,
       completionRate,
+      attendanceRate,
+      cancellationRate,
       status,
       registeredCount: bs.count,
       hasBeneficiaries: bs.count > 0,
       beneficiaryLecturesTotal: bs.count * totalLectures,
-      beneficiaryLecturesCompleted: bs.count * ls.completed,
-      presentCount: presentByCourse.get(c.id) ?? 0,
+      beneficiaryLecturesCompleted,
+      presentCount,
       certificateEligibleCount: bs.eligible,
       hasCertificates: Boolean(c.has_certificates),
       certificateStatus: c.certificate_status,

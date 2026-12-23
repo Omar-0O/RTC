@@ -37,8 +37,8 @@ interface UserAccountDialogContentProps {
   onSubmit: (event: React.FormEvent) => void; onCancel: () => void;
 }
 
-const canManageLevel = (role: UserRole) => ['admin', 'executive', 'head_hr', 'supervisor', 'branch_admin'].includes(role);
-const canManageAutoDismissal = (role: UserRole) => ['admin', 'executive', 'head_hr', 'supervisor', 'branch_admin'].includes(role);
+const canManageLevel = (role: UserRole) => ['admin', 'head_hr', 'supervisor', 'branch_admin'].includes(role);
+const canManageAutoDismissal = (role: UserRole) => ['admin', 'head_hr', 'supervisor', 'branch_admin'].includes(role);
 
 interface UserDatePickerProps {
   label: string;

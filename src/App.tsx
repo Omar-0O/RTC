@@ -76,6 +76,8 @@ const FieldLogging = lazy(() => import("./pages/FieldLogging"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const AboutProject = lazy(() => import("./pages/AboutProject"));
 const ActivityStructure = lazy(() => import("./pages/admin/ActivityStructure"));
+const ExecutiveDashboard = lazy(() => import("./pages/executive/Dashboard"));
+const ExecutiveExports = lazy(() => import("./pages/executive/Exports"));
 
 // Production-hardened QueryClient configuration
 const queryClient = new QueryClient({
@@ -131,7 +133,6 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 const KIOSK_ROLES = new Set([
   'admin',
   'branch_admin',
-  'executive',
   'supervisor',
   'committee_leader',
   'hr',
@@ -168,8 +169,9 @@ function AppRoutes() {
 
     switch (primaryRole) {
       case 'admin':
-      case 'executive':
         return '/admin';
+      case 'executive':
+        return '/executive';
       case 'branch_admin':
         return '/admin';
       case 'supervisor':
@@ -305,8 +307,9 @@ function AppRoutes() {
         <Route path="/admin/followup" element={<FollowUpManagement />} />
 
         {/* Executive (Technical Director) Routes */}
-        <Route path="/executive" element={<Navigate to="/admin" replace />} />
-        <Route path="/executive/reports" element={<Navigate to="/admin/reports" replace />} />
+        <Route path="/executive" element={<ExecutiveDashboard />} />
+        <Route path="/executive/exports" element={<ExecutiveExports />} />
+        <Route path="/executive/reports" element={<Navigate to="/executive/exports" replace />} />
 
         {/* Ashbal Routes */}
         <Route path="/ashbal/management" element={<AshbalManagement />} />

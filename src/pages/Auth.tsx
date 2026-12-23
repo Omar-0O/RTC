@@ -216,13 +216,15 @@ export default function Auth() {
 
         const destination = isKioskUser
           ? '/field-logging'
-          : (userRoles.includes('admin') || userRoles.includes('executive'))
+          : userRoles.includes('admin')
             ? '/admin'
-            : userRoles.includes('supervisor')
-              ? '/supervisor'
-              : userRoles.includes('committee_leader')
-                ? '/leader'
-                : '/dashboard';
+            : userRoles.includes('executive')
+              ? '/executive'
+              : userRoles.includes('supervisor')
+                ? '/supervisor'
+                : userRoles.includes('committee_leader')
+                  ? '/leader'
+                  : '/dashboard';
 
         navigate(destination);
       }

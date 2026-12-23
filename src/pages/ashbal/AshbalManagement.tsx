@@ -43,7 +43,7 @@ type AshbalUser = Pick<
 >;
 type RpcErrorResponse = { error?: string } | null;
 
-const canManageAshbal = (role: string | null | undefined) => role === "admin" || role === "executive" || role === "head_ashbal";
+const canManageAshbal = (role: string | null | undefined) => role === "admin" || role === "head_ashbal";
 
 const getErrorMessage = (error: unknown, fallback: string): string => {
     if (error instanceof Error) return error.message;

@@ -141,7 +141,7 @@ export default function Profile({ userId: propUserId }: ProfileProps) {
   const canManageCover = Boolean(
     user
     && targetUserId
-    && (!isViewOnly || hasRole('admin') || hasRole('executive') || hasRole('head_hr') || hasRole('hr')),
+    && (!isViewOnly || hasRole('admin') || hasRole('head_hr') || hasRole('hr')),
   );
 
   const {
@@ -928,7 +928,6 @@ export default function Profile({ userId: propUserId }: ProfileProps) {
 
               {isViewOnly && (
                 hasRole('admin') ||
-                hasRole('executive') ||
                 hasRole('branch_admin') ||
                 hasRole('head_hr') ||
                 hasRole('hr') ||
@@ -1105,7 +1104,6 @@ export default function Profile({ userId: propUserId }: ProfileProps) {
 
                   {isViewOnly && (
                     hasRole('admin') ||
-                    hasRole('executive') ||
                     hasRole('branch_admin') ||
                     hasRole('head_hr') ||
                     hasRole('hr') ||
@@ -1260,7 +1258,6 @@ export default function Profile({ userId: propUserId }: ProfileProps) {
                         {/* Delete Fine Button - for all fine types */}
                         {(
                           hasRole('admin') ||
-                          hasRole('executive') ||
                           hasRole('branch_admin') ||
                           hasRole('supervisor') ||
                           hasRole('head_hr') ||

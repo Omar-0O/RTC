@@ -96,7 +96,7 @@ export const ADMIN_ASSIGNABLE_ROLES: readonly UserRole[] = [
   'marketing_member',
 ];
 
-const GLOBAL_ROLE_MANAGERS: readonly UserRole[] = ['admin', 'executive'];
+const GLOBAL_ROLE_MANAGERS: readonly UserRole[] = ['admin'];
 const BRANCH_ROLE_MANAGERS: readonly UserRole[] = ['branch_admin', 'head_hr', 'supervisor'];
 const USER_ACCOUNT_MANAGERS: readonly UserRole[] = ['branch_admin', 'head_hr', 'supervisor', 'hr'];
 const NON_LEADERSHIP_ROLES: readonly UserRole[] = ['volunteer', 'marketing_member'];
@@ -104,6 +104,7 @@ const LOWER_TIER_PASSWORD_MANAGERS: readonly UserRole[] = ['head_ashbal', 'head_
 
 /**
  * Returns whether an actor with `actorRole` is permitted to assign user roles.
+ * Note: `executive` (Technical Director) is strictly read-only across all branches.
  */
 export function canManageUserRoles(actorRole: UserRole): boolean {
   return GLOBAL_ROLE_MANAGERS.includes(actorRole) || BRANCH_ROLE_MANAGERS.includes(actorRole);
@@ -115,9 +116,6 @@ export function canManageUserRoles(actorRole: UserRole): boolean {
 export function getAssignableRoles(actorRole: UserRole): readonly UserRole[] {
   if (actorRole === 'admin') {
     return ADMIN_ASSIGNABLE_ROLES;
-  }
-  if (actorRole === 'executive') {
-    return ALL_ASSIGNABLE_ROLES;
   }
   if (BRANCH_ROLE_MANAGERS.includes(actorRole)) {
     return BRANCH_DELEGATED_ROLES;
@@ -132,9 +130,6 @@ export function canModifyTargetUserRole(actorRole: UserRole, currentTargetRole: 
   if (actorRole === 'admin') {
     return true;
   }
-  if (actorRole === 'executive') {
-    return currentTargetRole !== 'admin' && currentTargetRole !== 'executive';
-  }
   if (BRANCH_ROLE_MANAGERS.includes(actorRole)) {
     return BRANCH_DELEGATED_ROLES.includes(currentTargetRole);
   }
@@ -147,9 +142,6 @@ export function canModifyTargetUserRole(actorRole: UserRole, currentTargetRole: 
 export function canManageTargetUser(actorRole: UserRole, targetRole: UserRole): boolean {
   if (actorRole === 'admin') {
     return targetRole !== 'admin';
-  }
-  if (actorRole === 'executive') {
-    return targetRole !== 'admin' && targetRole !== 'executive';
   }
   if (USER_ACCOUNT_MANAGERS.includes(actorRole)) {
     return targetRole !== 'admin' && targetRole !== 'executive';
@@ -164,9 +156,6 @@ export function canManageTargetUser(actorRole: UserRole, targetRole: UserRole): 
 export function canResetTargetUserPassword(actorRole: UserRole, targetRole: UserRole): boolean {
   if (actorRole === 'admin') {
     return true;
-  }
-  if (actorRole === 'executive') {
-    return targetRole !== 'admin' && targetRole !== 'executive';
   }
   if (USER_ACCOUNT_MANAGERS.includes(actorRole)) {
     return BRANCH_DELEGATED_ROLES.includes(targetRole);
