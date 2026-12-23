@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BranchEmailError,
+  EXECUTIVE_EMAIL_TAG,
   buildBranchEmail,
   isValidEmailTag,
   normalizeLocalPart,
@@ -42,5 +43,12 @@ describe('branch email helpers', () => {
     expect(tryBuildBranchEmail('omar', 'faisal.org')).toBe('omar@faisal.org');
     expect(tryBuildBranchEmail('', 'faisal.org')).toBeNull();
     expect(tryBuildBranchEmail('omar', undefined)).toBeNull();
+  });
+
+  it('uses @rtc.org as the central Technical Director email tag', () => {
+    expect(EXECUTIVE_EMAIL_TAG).toBe('rtc.org');
+    expect(isValidEmailTag(EXECUTIVE_EMAIL_TAG)).toBe(true);
+    expect(buildBranchEmail('director', EXECUTIVE_EMAIL_TAG)).toBe('director@rtc.org');
+    expect(() => buildBranchEmail('director@faisal.org', EXECUTIVE_EMAIL_TAG)).toThrow(BranchEmailError);
   });
 });

@@ -368,6 +368,7 @@ export async function getUsersForExport({
 // ─── Mutations ──────────────────────────────────────────────────────
 
 export async function createUser(payload: CreateUserPayload): Promise<{ userId: string }> {
+  const isExecutive = payload.role === 'executive';
   const { data, error } = await supabase.functions.invoke<CreateUserResponse>('create-user', {
     body: {
       email: payload.email,
@@ -375,15 +376,15 @@ export async function createUser(payload: CreateUserPayload): Promise<{ userId: 
       fullName: payload.fullName,
       fullNameAr: payload.fullNameAr,
       role: payload.role,
-      committeeId: payload.committeeId,
+      committeeId: isExecutive ? null : payload.committeeId,
       phone: payload.phone,
-      level: payload.level,
+      level: isExecutive ? 'responsible' : payload.level,
       joinDate: payload.joinDate,
-      branchId: payload.branchId,
+      branchId: isExecutive ? null : payload.branchId,
       birthDate: payload.birthDate,
-      attendedMiniCamp: payload.attendedMiniCamp,
-      attendedCamp: payload.attendedCamp,
-      isAshbal: payload.isAshbal,
+      attendedMiniCamp: isExecutive ? false : payload.attendedMiniCamp,
+      attendedCamp: isExecutive ? false : payload.attendedCamp,
+      isAshbal: isExecutive ? false : payload.isAshbal,
     },
   });
 
@@ -392,14 +393,14 @@ export async function createUser(payload: CreateUserPayload): Promise<{ userId: 
 
   const userId = data.user.id;
 
-  if (payload.branchId) {
+  if (!isExecutive && payload.branchId) {
     await supabase
       .from('profiles')
       .update({ branch_id: payload.branchId })
       .eq('id', userId);
   }
 
-  if (payload.autoDismissalEnabled === false && autoDismissalColumnsSupported) {
+  if ((isExecutive || payload.autoDismissalEnabled === false) && autoDismissalColumnsSupported) {
     const { error: autoDismissError } = await supabase
       .from('profiles')
       .update({ auto_dismissal_enabled: false })
@@ -434,22 +435,24 @@ async function persistUserRole(userId: string, role: string): Promise<void> {
 }
 
 export async function updateUser(payload: UpdateUserPayload): Promise<void> {
+  const isExecutive = payload.role === 'executive';
   const baseUpdates: ProfileUpdate = {
     full_name: payload.fullName,
     full_name_ar: payload.fullNameAr || null,
     email: payload.email,
     phone: payload.phone || null,
-    committee_id: payload.committeeId || null,
-    branch_id: payload.branchId || null,
-    level: payload.level as ProfileRow['level'],
-    attended_mini_camp: payload.level === 'under_follow_up' ? payload.attendedMiniCamp : null,
-    attended_camp: payload.level === 'project_responsible' ? payload.attendedCamp : null,
-    is_ashbal: payload.isAshbal,
+    committee_id: isExecutive ? null : (payload.committeeId || null),
+    branch_id: isExecutive ? null : (payload.branchId || null),
+    level: (isExecutive ? 'responsible' : payload.level) as ProfileRow['level'],
+    attended_mini_camp: isExecutive ? null : (payload.level === 'under_follow_up' ? payload.attendedMiniCamp : null),
+    attended_camp: isExecutive ? null : (payload.level === 'project_responsible' ? payload.attendedCamp : null),
+    is_ashbal: isExecutive ? false : payload.isAshbal,
     join_date: payload.joinDate,
     birth_date: payload.birthDate || null,
+    ...(isExecutive ? { is_active: true } : {}),
   };
 
-  const effectiveAutoDismissal = payload.isAshbal ? false : payload.autoDismissalEnabled;
+  const effectiveAutoDismissal = isExecutive || payload.isAshbal ? false : payload.autoDismissalEnabled;
 
   let { data: profileData, error: profileError } = await supabase
     .from('profiles')

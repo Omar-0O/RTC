@@ -1,12 +1,13 @@
 // Frontend mirror of supabase/functions/_shared/branchEmail.ts plus UI-only helpers.
 import {
   BranchEmailError,
+  EXECUTIVE_EMAIL_TAG,
   assertEmailMatchesTag,
   buildBranchEmail,
   normalizeLocalPart,
 } from '../../supabase/functions/_shared/branchEmail';
 
-export { BranchEmailError, assertEmailMatchesTag, buildBranchEmail, normalizeLocalPart };
+export { BranchEmailError, EXECUTIVE_EMAIL_TAG, assertEmailMatchesTag, buildBranchEmail, normalizeLocalPart };
 
 export const EMAIL_TAG_REGEX = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 

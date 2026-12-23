@@ -226,4 +226,42 @@ describe('users.service schema-cache fallback', () => {
     expect(mockDelete).toHaveBeenCalledTimes(1);
     expect(mockDeleteEq).toHaveBeenCalledWith('user_id', 'u1');
   });
+
+  it('clears branch, committee, camp flags, and dismissal settings when saving an executive user', async () => {
+    const { updateUser } = await import('./users.service');
+
+    mockSelect.mockResolvedValueOnce({
+      data: [{ id: 'exec-1' }],
+      error: null,
+    });
+
+    await expect(
+      updateUser({
+        ...basePayload,
+        userId: 'exec-1',
+        email: 'director@rtc.org',
+        role: 'executive',
+        previousRole: 'executive',
+        branchId: 'b1',
+        committeeId: 'c2',
+        level: 'under_follow_up',
+        attendedMiniCamp: true,
+        attendedCamp: true,
+        isAshbal: true,
+        autoDismissalEnabled: true,
+      })
+    ).resolves.toBeUndefined();
+
+    expect(mockUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        branch_id: null,
+        committee_id: null,
+        attended_mini_camp: null,
+        attended_camp: null,
+        is_ashbal: false,
+        auto_dismissal_enabled: false,
+        is_active: true,
+      })
+    );
+  });
 });

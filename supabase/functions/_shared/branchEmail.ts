@@ -2,6 +2,7 @@
 // Shared by the create-user / create-branch-admin Edge Functions and unit-tested from vitest.
 
 export const LOCAL_PART_REGEX = /^[a-z0-9._+-]{1,64}$/
+export const EXECUTIVE_EMAIL_TAG = 'rtc.org'
 
 export class BranchEmailError extends Error {
   status: number

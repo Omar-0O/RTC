@@ -36,7 +36,7 @@ import { getSafeImageExtension, isSafeImageFile, SAFE_IMAGE_ACCEPT } from '@/uti
 import { isFutureDate } from '@/utils/dateUtils';
 import { getCroppedImg } from '@/utils/imageCrop';
 import { canManageUserRoles, getAssignableRoles, getRoleLabel } from '@/utils/roles';
-import { BranchEmailError, buildBranchEmail } from '@/utils/branchEmail';
+import { BranchEmailError, EXECUTIVE_EMAIL_TAG, buildBranchEmail } from '@/utils/branchEmail';
 import { BranchEmailInput } from '@/components/admin/BranchEmailInput';
 
 type CommitteeOption = Pick<Database['public']['Tables']['committees']['Row'], 'id' | 'name' | 'name_ar' | 'branch_id'>;
@@ -215,16 +215,21 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
       return;
     }
 
-    const selectedBranch = branches.find((b) => b.id === formBranchId)
-      ?? branches.find((b) => b.is_default)
-      ?? branches[0];
+    const isExecutive = formRole === 'executive';
+    const selectedBranch = isExecutive
+      ? undefined
+      : (branches.find((b) => b.id === formBranchId)
+        ?? branches.find((b) => b.is_default)
+        ?? branches[0]);
 
     let finalEmail: string;
     try {
-      finalEmail = buildBranchEmail(formEmail, selectedBranch?.email_tag);
+      finalEmail = buildBranchEmail(formEmail, isExecutive ? EXECUTIVE_EMAIL_TAG : selectedBranch?.email_tag);
     } catch (err) {
       const msg = err instanceof BranchEmailError
-        ? (isRTL ? 'اسم البريد الإلكتروني غير صالح أو لا يطابق وسم الفرع' : err.message)
+        ? (isRTL
+          ? (isExecutive ? `اسم البريد الإلكتروني غير صالح أو لا يطابق الوسم @${EXECUTIVE_EMAIL_TAG}` : 'اسم البريد الإلكتروني غير صالح أو لا يطابق وسم الفرع')
+          : err.message)
         : (isRTL ? 'بريد إلكتروني غير صالح' : 'Invalid email');
       toast.error(msg);
       return;
@@ -245,10 +250,10 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
           fullName: formName.trim(),
           fullNameAr: formNameAr.trim(),
           role: formRole,
-          committeeId: formCommitteeId || null,
-          branchId: selectedBranch?.id || formBranchId || null,
+          committeeId: isExecutive ? null : (formCommitteeId || null),
+          branchId: isExecutive ? null : (selectedBranch?.id || formBranchId || null),
           phone: formPhone.trim() || null,
-          level: formLevel,
+          level: isExecutive ? 'responsible' : formLevel,
           joinDate: formJoinDate,
         },
       });
@@ -279,8 +284,8 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
         }
       }
 
-      // Update attendance & ashbal status
-      if (data.user) {
+      // Update attendance & ashbal status (skipped for Technical Director)
+      if (data.user && !isExecutive) {
         const updates: ProfileUpdate = {};
         if (formLevel === 'under_follow_up') updates.attended_mini_camp = formAttendedMiniCamp;
         if (formLevel === 'project_responsible') updates.attended_camp = formAttendedCamp;
@@ -294,6 +299,8 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
           updates.level = formLevel;
           await supabase.from('profiles').update(updates).eq('id', data.user.id);
         }
+      } else if (data.user && isExecutive && formBirthDate) {
+        await supabase.from('profiles').update({ birth_date: formBirthDate }).eq('id', data.user.id);
       }
 
       toast.success(language === 'ar' ? 'تم إضافة المستخدم بنجاح' : 'User added successfully');
@@ -353,7 +360,11 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
             <BranchEmailInput
               id="email"
               value={formEmail}
-              emailTag={(branches.find((b) => b.id === formBranchId) ?? branches.find((b) => b.is_default) ?? branches[0])?.email_tag}
+              emailTag={
+                formRole === 'executive'
+                  ? EXECUTIVE_EMAIL_TAG
+                  : (branches.find((b) => b.id === formBranchId) ?? branches.find((b) => b.is_default) ?? branches[0])?.email_tag
+              }
               isRTL={isRTL}
               onChange={setFormEmail}
               required
@@ -416,21 +427,23 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
               </SelectContent>
             </Select>
           </div>
-          <div className="grid gap-2">
-            <Label htmlFor="level">{t('users.level')}</Label>
-            <Select value={formLevel} onValueChange={(value) => setFormLevel(value as VolunteerLevel)} disabled={!['admin', 'head_hr'].includes(primaryRole)}>
-              <SelectTrigger>
-                <SelectValue placeholder={t('users.level')} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="under_follow_up">{t('level.under_follow_up')}</SelectItem>
-                <SelectItem value="project_responsible">{t('level.project_responsible')}</SelectItem>
-                <SelectItem value="responsible">{t('level.responsible')}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          {formRole !== 'executive' && (
+            <div className="grid gap-2">
+              <Label htmlFor="level">{t('users.level')}</Label>
+              <Select value={formLevel} onValueChange={(value) => setFormLevel(value as VolunteerLevel)} disabled={!['admin', 'head_hr'].includes(primaryRole)}>
+                <SelectTrigger>
+                  <SelectValue placeholder={t('users.level')} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="under_follow_up">{t('level.under_follow_up')}</SelectItem>
+                  <SelectItem value="project_responsible">{t('level.project_responsible')}</SelectItem>
+                  <SelectItem value="responsible">{t('level.responsible')}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
         </div>
-        {canViewAllBranches && branches.length > 0 && (
+        {formRole !== 'executive' && canViewAllBranches && branches.length > 0 && (
           <div className="grid gap-2">
             <Label htmlFor="branch">{language === 'ar' ? 'الفرع' : 'Branch'}</Label>
             <Select
@@ -453,26 +466,28 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
             </Select>
           </div>
         )}
-        <div className="grid gap-2">
-          <Label htmlFor="committee">{t('users.committee')}</Label>
-          <Select
-            value={formCommitteeId || 'none'}
-            onValueChange={(val) => setFormCommitteeId(val === 'none' ? '' : val)}
-            disabled={!['admin', 'head_hr', 'hr'].includes(primaryRole)}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder={t('users.committee')} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">{language === 'ar' ? 'بدون لجنة' : 'No Committee'}</SelectItem>
-              {committees.map((committee) => (
-                <SelectItem key={committee.id} value={committee.id}>
-                  {language === 'ar' ? committee.name_ar : committee.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+        {formRole !== 'executive' && (
+          <div className="grid gap-2">
+            <Label htmlFor="committee">{t('users.committee')}</Label>
+            <Select
+              value={formCommitteeId || 'none'}
+              onValueChange={(val) => setFormCommitteeId(val === 'none' ? '' : val)}
+              disabled={!['admin', 'head_hr', 'hr'].includes(primaryRole)}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder={t('users.committee')} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">{language === 'ar' ? 'بدون لجنة' : 'No Committee'}</SelectItem>
+                {committees.map((committee) => (
+                  <SelectItem key={committee.id} value={committee.id}>
+                    {language === 'ar' ? committee.name_ar : committee.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
         {/* Avatar Upload */}
         <div className="grid gap-2">
           <Label>{language === 'ar' ? 'الصورة الشخصية' : 'Profile Picture'}</Label>
@@ -542,7 +557,7 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
         </div>
       </div>
 
-      {(formLevel === 'under_follow_up' || formLevel === 'project_responsible') && (
+      {formRole !== 'executive' && (formLevel === 'under_follow_up' || formLevel === 'project_responsible') && (
         <div className="border-t pt-4 mt-4 pb-4">
           <h4 className="text-sm font-medium mb-4">
             {formLevel === 'under_follow_up'

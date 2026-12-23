@@ -100,7 +100,7 @@ export interface ExecutiveVolunteerItem {
   fullName: string;
   fullNameAr: string;
   phone: string | null;
-  level: 'responsible' | 'project_responsible' | 'under_follow_up';
+  level: 'responsible' | 'project_responsible';
   role: UserRole;
   isActive: boolean;
   isAshbal: boolean;
@@ -111,7 +111,6 @@ export interface ExecutiveVolunteersKPIs {
   totalVolunteers: number;
   responsibleCount: number;
   projectResponsibleCount: number;
-  underFollowUpCount: number;
 }
 
 export interface BranchExecutiveSummary {
@@ -427,19 +426,16 @@ export function buildEventsKPIs(items: ExecutiveEventItem[]): ExecutiveEventsKPI
 export function buildVolunteersKPIs(items: ExecutiveVolunteerItem[]): ExecutiveVolunteersKPIs {
   let responsibleCount = 0;
   let projectResponsibleCount = 0;
-  let underFollowUpCount = 0;
 
   for (const v of items) {
     if (v.level === 'responsible') responsibleCount++;
-    else if (v.level === 'project_responsible') projectResponsibleCount++;
-    else underFollowUpCount++;
+    else projectResponsibleCount++;
   }
 
   return {
     totalVolunteers: items.length,
     responsibleCount,
     projectResponsibleCount,
-    underFollowUpCount,
   };
 }
 
@@ -546,7 +542,7 @@ export function buildExecutiveDashboardData(
   const events = allEventItems.filter((e) => isDateInPeriod(e.date, period, customMonth, now));
   const eventsKpis = buildEventsKPIs(events);
 
-  // 5. Volunteers by level (active + dismissed together, excluding only system/admin/executive accounts)
+  // 5. Branch leadership (responsible + project_responsible, active + dismissed together; excludes under_follow_up & system/admin/executive accounts)
   const rolesByUser = new Map<string, UserRole[]>();
   for (const r of dataset.userRoles) {
     const list = rolesByUser.get(r.user_id) ?? [];
@@ -563,6 +559,9 @@ export function buildExecutiveDashboardData(
     const userRoles = rolesByUser.get(p.id) ?? [];
     if (userRoles.some((r) => SYSTEM_EXCLUDED_ROLES.has(r))) continue;
 
+    const normalizedLevel = normalizeVolunteerLevel(p.level);
+    if (normalizedLevel === 'under_follow_up') continue;
+
     const branch = p.branch_id ? branchMap.get(p.branch_id) : undefined;
     const committee = p.committee_id ? committeeMap.get(p.committee_id) : undefined;
 
@@ -577,7 +576,7 @@ export function buildExecutiveDashboardData(
       fullName: p.full_name ?? '',
       fullNameAr: p.full_name_ar ?? p.full_name ?? '',
       phone: p.phone,
-      level: normalizeVolunteerLevel(p.level),
+      level: normalizedLevel,
       role: getPrimaryRole(userRoles),
       isActive: p.is_active !== false,
       isAshbal: Boolean(p.is_ashbal),

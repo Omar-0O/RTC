@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   BookOpen,
   Building2,
   Bus,
@@ -11,6 +14,7 @@ import {
   Loader2,
   RefreshCw,
   Users,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useBranch } from '@/contexts/BranchContext';
@@ -42,10 +46,11 @@ import {
   exportExecutiveQuranSheet,
   exportExecutiveVolunteersSheet,
 } from '@/utils/executiveExport';
+import { cn } from '@/lib/utils';
 
 export default function ExecutiveExports() {
   const { isRTL } = useLanguage();
-  const { activeBranch, branches } = useBranch();
+  const { activeBranch, branches, setActiveBranch } = useBranch();
   const ar = useCallback((arabic: string, english: string) => (isRTL ? arabic : english), [isRTL]);
 
   const [dataset, setDataset] = useState<ExecutiveRawDataset | null>(null);
@@ -101,28 +106,42 @@ export default function ExecutiveExports() {
       }
     : null;
 
+  const BackIcon = isRTL ? ArrowRight : ArrowLeft;
+
   return (
-    <div className="space-y-6" dir={isRTL ? 'rtl' : 'ltr'}>
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
+    <div className="max-w-7xl mx-auto space-y-7 pb-12" dir={isRTL ? 'rtl' : 'ltr'}>
+      {/* Calm Header */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div className="space-y-1.5">
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight flex items-center gap-2.5">
-            <FileSpreadsheet className="h-7 w-7 text-primary shrink-0" aria-hidden="true" />
+            <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary shrink-0">
+              <FileSpreadsheet className="h-5 w-5" aria-hidden="true" />
+            </span>
             <span>{ar('مركز استخراج الشيتات', 'Data Export Center')}</span>
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">
+          <p className="text-sm text-muted-foreground">
             {ar(
               `استخراج شيتات Excel منسّقة بالعربي لأي فرع أو لكل الفروع — النطاق الحالي: ${branchLabel}`,
-              `Download styled Excel sheets for any branch or all branches — Current scope: ${branchLabel}`,
+              `Download styled Excel sheets for any branch or all branches — Scope: ${branchLabel}`,
             )}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <BranchFilterSelect className="w-full sm:w-[190px]" />
+        <Button type="button" variant="outline" asChild className="gap-2 rounded-xl self-start md:self-auto">
+          <Link to="/executive">
+            <BackIcon className="h-4 w-4" aria-hidden="true" />
+            <span>{ar('العودة للوحة المدير الفني', 'Back to Dashboard')}</span>
+          </Link>
+        </Button>
+      </div>
+
+      {/* Separated, Calm Filter Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/60 bg-muted/20 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <BranchFilterSelect className="w-full sm:w-[190px] bg-background" />
 
           <Select value={period} onValueChange={(v) => setPeriod(v as ExecutivePeriodFilter)} dir={isRTL ? 'rtl' : 'ltr'}>
-            <SelectTrigger className="w-full sm:w-[165px]">
+            <SelectTrigger className="w-full sm:w-[165px] bg-background">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -139,319 +158,427 @@ export default function ExecutiveExports() {
               type="month"
               value={customMonth}
               onChange={(e) => setCustomMonth(e.target.value)}
-              className="w-full sm:w-[160px]"
+              className="w-full sm:w-[160px] bg-background"
             />
           )}
 
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            onClick={() => void loadData()}
-            disabled={loading}
-            aria-label={ar('تحديث البيانات', 'Refresh data')}
-          >
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-          </Button>
+          {activeBranch && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setActiveBranch(null)}
+              className="h-9 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              {ar('عرض كل الفروع', 'Show all branches')}
+            </Button>
+          )}
         </div>
+
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => void loadData()}
+          disabled={loading}
+          className="gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+          aria-label={ar('تحديث البيانات', 'Refresh data')}
+        >
+          <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
+          <span>{ar('تحديث', 'Refresh')}</span>
+        </Button>
       </div>
 
       {loading || !data || !exportOpts ? (
-        <div className="flex items-center justify-center py-20">
+        <div className="flex items-center justify-center py-24">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
         </div>
       ) : (
         <>
-          {/* Hero: All-in-One Comprehensive Workbook */}
-          <Card className="border-primary/35 bg-gradient-to-br from-primary/5 via-background to-emerald-500/5 shadow-sm">
-            <CardHeader className="pb-3">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-2">
-                    <Badge className="bg-primary text-primary-foreground">
-                      {ar('6 شيتات في ملف واحد', '6 Sheets in 1 Workbook')}
-                    </Badge>
-                    <Badge variant="outline">{branchLabel}</Badge>
-                  </div>
-                  <CardTitle className="text-xl sm:text-2xl">
-                    {ar('التقرير الشامل للمدير الفني (Excel)', 'Comprehensive Technical Director Report (Excel)')}
-                  </CardTitle>
-                  <CardDescription className="text-sm">
-                    {ar(
-                      'ملف Excel واحد منسّق بالألوان والعربي RTL يضم: مقارنة الفروع وتطورها شهرياً + الكورسات والحضور + حلقات القرآن + القوافل + الفعاليات + المسؤولين والمشاريع (بدون مشاركات أو نقاط).',
-                      'One styled RTL Arabic Excel workbook with Branches Comparison & Monthly Trends, Courses & Attendance, Quran Circles, Caravans, Events, and Volunteer Levels (excluding participations/points).',
-                    )}
-                  </CardDescription>
+          {/* Calm Hero Card: Comprehensive 6-Tab Workbook */}
+          <Card className="border-primary/25 bg-primary/[0.03] shadow-none rounded-2xl">
+            <CardContent className="p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge className="bg-primary text-primary-foreground rounded-lg font-medium">
+                    {ar('ملف شامل • 6 تابات', 'All-in-One • 6 Tabs')}
+                  </Badge>
+                  <Badge variant="outline" className="bg-background rounded-lg">
+                    {branchLabel}
+                  </Badge>
                 </div>
-
-                <Button
-                  type="button"
-                  size="lg"
-                  onClick={() =>
-                    runExport(
-                      () => exportExecutiveComprehensiveWorkbook(exportOpts),
-                      'تم تحميل التقرير الشامل بنجاح',
-                      'Comprehensive report downloaded',
-                    )
-                  }
-                  className="h-12 px-6 font-bold shrink-0 gap-2"
-                >
-                  <Download className="h-5 w-5" aria-hidden="true" />
-                  <span>{ar('تحميل التقرير الشامل', 'Download Full Report')}</span>
-                </Button>
+                <div>
+                  <h2 className="text-xl font-bold tracking-tight">
+                    {ar('التقرير الشامل للمدير الفني (Excel)', 'Comprehensive Technical Director Workbook')}
+                  </h2>
+                  <p className="text-sm text-muted-foreground mt-1 max-w-2xl leading-relaxed">
+                    {ar(
+                      'ملف Excel واحد منسّق بالألوان والعربي RTL يضم مقارنة الفروع والتطور الشهري مع تفاصيل المحاور الخمسة (بدون مشاركات أو نقاط).',
+                      'One styled RTL Arabic Excel workbook covering branch comparison, monthly trends, and all five pillars (zero participations or points).',
+                    )}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {[
+                    ar('مقارنة الفروع', 'Branches'),
+                    ar('الكورسات والحضور', 'Courses'),
+                    ar('حلقات القرآن', 'Quran'),
+                    ar('القوافل', 'Caravans'),
+                    ar('الفعاليات', 'Events'),
+                    ar('المسؤولون والمشاريع', 'Leadership'),
+                  ].map((tabName) => (
+                    <span
+                      key={tabName}
+                      className="rounded-lg bg-background/80 border border-border/60 px-2.5 py-1 text-xs text-muted-foreground"
+                    >
+                      {tabName}
+                    </span>
+                  ))}
+                </div>
               </div>
-            </CardHeader>
+
+              <Button
+                type="button"
+                size="lg"
+                onClick={() =>
+                  runExport(
+                    () => exportExecutiveComprehensiveWorkbook(exportOpts),
+                    'تم تحميل التقرير الشامل بنجاح',
+                    'Comprehensive report downloaded',
+                  )
+                }
+                className="h-12 px-6 font-semibold rounded-xl shrink-0 gap-2"
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                <span>{ar('تحميل التقرير الشامل', 'Download Full Workbook')}</span>
+              </Button>
+            </CardContent>
           </Card>
 
-          {/* Individual Sheets Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {/* 1. Branches Comparison */}
-            <Card className="flex flex-col justify-between">
-              <CardHeader className="pb-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                    <Building2 className="h-5 w-5" aria-hidden="true" />
-                  </div>
-                  <Badge variant="secondary">
-                    {data.branchSummaries.length} {ar('فرع', 'branches')}
-                  </Badge>
-                </div>
-                <CardTitle className="text-base pt-2">
-                  {ar('ملخص مقارنة الفروع وتطورها الشهري', 'Branches Comparison & Monthly Trend')}
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  {ar(
-                    'جدول مقارنة كل الفروع جنباً إلى جنب في المحاور الخمسة مع جدول التطور شهر بشهر.',
-                    'Side-by-side comparison across all 5 pillars plus month-by-month trend table.',
-                  )}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="pt-0">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full gap-2"
-                  onClick={() =>
-                    runExport(
-                      () => exportBranchesComparisonSheet(exportOpts),
-                      'تم تحميل شيت مقارنة الفروع',
-                      'Branches comparison sheet downloaded',
-                    )
-                  }
-                >
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  {ar('تحميل شيت المقارنة', 'Download Summary Sheet')}
-                </Button>
-              </CardContent>
-            </Card>
+          {/* Individual Sheets Section */}
+          <div className="space-y-3">
+            <h2 className="text-sm font-semibold text-muted-foreground">
+              {ar('أو حمّل كل شيت بشكل منفصل', 'Or download individual sheets')}
+            </h2>
 
-            {/* 2. Courses */}
-            <Card className="flex flex-col justify-between">
-              <CardHeader className="pb-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
-                    <GraduationCap className="h-5 w-5" aria-hidden="true" />
-                  </div>
-                  <Badge variant="secondary">
-                    {data.coursesKpis.totalCourses} {ar('كورس', 'courses')}
-                  </Badge>
-                </div>
-                <CardTitle className="text-base pt-2">
-                  {ar('الكورسات والمحاضرات والحضور', 'Courses, Lectures & Attendance')}
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  {ar(
-                    `${data.coursesKpis.completedCourses} كمّل • ${data.coursesKpis.incompleteCourses} مكمّلش • حضور ${data.coursesKpis.beneficiaryAttendanceRate}% • إلغاء محاضرات ${data.coursesKpis.lectureCancellationRate}%`,
-                    `${data.coursesKpis.completedCourses} done • ${data.coursesKpis.incompleteCourses} incomplete • Attendance ${data.coursesKpis.beneficiaryAttendanceRate}% • Cancel ${data.coursesKpis.lectureCancellationRate}%`,
-                  )}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="pt-0">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full gap-2"
-                  onClick={() =>
-                    runExport(
-                      () => exportExecutiveCoursesSheet(exportOpts),
-                      'تم تحميل شيت الكورسات',
-                      'Courses sheet downloaded',
-                    )
-                  }
-                >
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  {ar('تحميل شيت الكورسات', 'Download Courses Sheet')}
-                </Button>
-              </CardContent>
-            </Card>
-
-            {/* 3. Quran Circles */}
-            <Card className="flex flex-col justify-between">
-              <CardHeader className="pb-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                    <BookOpen className="h-5 w-5" aria-hidden="true" />
-                  </div>
-                  <Badge variant="secondary">
-                    {data.quranKpis.totalCircles} {ar('حلقة', 'circles')}
-                  </Badge>
-                </div>
-                <CardTitle className="text-base pt-2">
-                  {ar('حلقات القرآن والمحفظين', 'Quran Circles & Teachers')}
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  {ar(
-                    `${data.quranKpis.totalEnrolled} مستفيد • ${data.quranKpis.totalSessions} جلسة • نسبة الحضور ${data.quranKpis.overallAttendanceRate}%`,
-                    `${data.quranKpis.totalEnrolled} enrolled • ${data.quranKpis.totalSessions} sessions • Attendance ${data.quranKpis.overallAttendanceRate}%`,
-                  )}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="pt-0">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full gap-2"
-                  onClick={() =>
-                    runExport(
-                      () => exportExecutiveQuranSheet(exportOpts),
-                      'تم تحميل شيت حلقات القرآن',
-                      'Quran circles sheet downloaded',
-                    )
-                  }
-                >
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  {ar('تحميل شيت حلقات القرآن', 'Download Quran Sheet')}
-                </Button>
-              </CardContent>
-            </Card>
-
-            {/* 4. Caravans */}
-            <Card className="flex flex-col justify-between">
-              <CardHeader className="pb-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
-                    <Bus className="h-5 w-5" aria-hidden="true" />
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    {data.caravansKpis.unrecordedCaravans > 0 && (
-                      <Badge className="bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30 gap-1">
-                        <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                        {data.caravansKpis.unrecordedCaravans} {ar('غير مسجلة', 'unrecorded')}
-                      </Badge>
-                    )}
-                    <Badge variant="secondary">
-                      {data.caravansKpis.totalCaravans} {ar('قافلة', 'caravans')}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {/* 1. Branches Comparison */}
+              <Card className="border-border/60 shadow-none rounded-2xl flex flex-col justify-between">
+                <CardHeader className="pb-3 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                      <Building2 className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <Badge variant="secondary" className="tabular-nums font-normal">
+                      {data.branchSummaries.length} {ar('فرع', 'branches')}
                     </Badge>
                   </div>
-                </div>
-                <CardTitle className="text-base pt-2">
-                  {ar('القوافل والمشاركون والوجبات', 'Caravans, Participants & Meals')}
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  {ar(
-                    `${data.caravansKpis.completedCaravans} مكتملة • ${data.caravansKpis.upcomingCaravans} مجدولة • ${data.caravansKpis.totalParticipants} مشارك`,
-                    `${data.caravansKpis.completedCaravans} done • ${data.caravansKpis.upcomingCaravans} scheduled • ${data.caravansKpis.totalParticipants} participants`,
-                  )}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="pt-0">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full gap-2"
-                  onClick={() =>
-                    runExport(
-                      () => exportExecutiveCaravansSheet(exportOpts),
-                      'تم تحميل شيت القوافل',
-                      'Caravans sheet downloaded',
-                    )
-                  }
-                >
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  {ar('تحميل شيت القوافل', 'Download Caravans Sheet')}
-                </Button>
-              </CardContent>
-            </Card>
-
-            {/* 5. Events */}
-            <Card className="flex flex-col justify-between">
-              <CardHeader className="pb-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400">
-                    <Calendar className="h-5 w-5" aria-hidden="true" />
+                  <div>
+                    <CardTitle className="text-base font-semibold">
+                      {ar('مقارنة الفروع والتطور الشهري', 'Branches & Monthly Trend')}
+                    </CardTitle>
+                    <CardDescription className="text-xs mt-1 leading-relaxed">
+                      {ar(
+                        'مقارنة الفروع في المحاور الخمسة مع جدول التطور شهر بشهر.',
+                        'Cross-branch comparison table plus month-by-month breakdown.',
+                      )}
+                    </CardDescription>
                   </div>
-                  <Badge variant="secondary">
-                    {data.eventsKpis.totalEvents} {ar('فعالية', 'events')}
-                  </Badge>
-                </div>
-                <CardTitle className="text-base pt-2">
-                  {ar('الفعاليات (الإيفينتات)', 'Events & Participants')}
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  {ar(
-                    `${data.eventsKpis.totalParticipants} إجمالي المشاركين (${data.eventsKpis.totalVolunteers} متطوع • ${data.eventsKpis.totalGuests} ضيف • ${data.eventsKpis.totalBeneficiaries} مستفيد)`,
-                    `${data.eventsKpis.totalParticipants} total participants (${data.eventsKpis.totalVolunteers} volunteers • ${data.eventsKpis.totalGuests} guests • ${data.eventsKpis.totalBeneficiaries} beneficiaries)`,
-                  )}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="pt-0">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full gap-2"
-                  onClick={() =>
-                    runExport(
-                      () => exportExecutiveEventsSheet(exportOpts),
-                      'تم تحميل شيت الفعاليات',
-                      'Events sheet downloaded',
-                    )
-                  }
-                >
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  {ar('تحميل شيت الفعاليات', 'Download Events Sheet')}
-                </Button>
-              </CardContent>
-            </Card>
-
-            {/* 6. Volunteers by Level */}
-            <Card className="flex flex-col justify-between">
-              <CardHeader className="pb-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
-                    <Users className="h-5 w-5" aria-hidden="true" />
+                </CardHeader>
+                <CardContent className="space-y-4 pt-0">
+                  <div className="rounded-xl bg-muted/30 px-3.5 py-2.5 flex items-center justify-between text-xs">
+                    <span className="text-muted-foreground">{ar('أشهر التطور', 'Trend months')}</span>
+                    <span className="font-semibold tabular-nums">{data.monthlyTrends.length}</span>
                   </div>
-                  <Badge variant="secondary">
-                    {data.volunteersKpis.totalVolunteers} {ar('متطوع', 'volunteers')}
-                  </Badge>
-                </div>
-                <CardTitle className="text-base pt-2">
-                  {ar('المسؤولون ومشاريع المسؤولين', 'Responsibles & Project Responsibles')}
-                </CardTitle>
-                <CardDescription className="text-xs">
-                  {ar(
-                    `${data.volunteersKpis.responsibleCount} مسؤول • ${data.volunteersKpis.projectResponsibleCount} مشروع مسؤول • ${data.volunteersKpis.underFollowUpCount} تحت المتابعة (بدون نقاط أو مشاركات)`,
-                    `${data.volunteersKpis.responsibleCount} responsible • ${data.volunteersKpis.projectResponsibleCount} project resp. • ${data.volunteersKpis.underFollowUpCount} follow-up`,
-                  )}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="pt-0">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full gap-2"
-                  onClick={() =>
-                    runExport(
-                      () => exportExecutiveVolunteersSheet(exportOpts),
-                      'تم تحميل شيت المسؤولين والمشاريع',
-                      'Volunteers & levels sheet downloaded',
-                    )
-                  }
-                >
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  {ar('تحميل شيت المسؤولين والمشاريع', 'Download Volunteers Sheet')}
-                </Button>
-              </CardContent>
-            </Card>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full gap-2 rounded-xl"
+                    onClick={() =>
+                      runExport(
+                        () => exportBranchesComparisonSheet(exportOpts),
+                        'تم تحميل شيت مقارنة الفروع',
+                        'Branches comparison sheet downloaded',
+                      )
+                    }
+                  >
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    {ar('تحميل شيت المقارنة', 'Download Summary')}
+                  </Button>
+                </CardContent>
+              </Card>
+
+              {/* 2. Courses */}
+              <Card className="border-border/60 shadow-none rounded-2xl flex flex-col justify-between">
+                <CardHeader className="pb-3 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                      <GraduationCap className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <Badge variant="secondary" className="tabular-nums font-normal">
+                      {data.coursesKpis.totalCourses} {ar('كورس', 'courses')}
+                    </Badge>
+                  </div>
+                  <div>
+                    <CardTitle className="text-base font-semibold">
+                      {ar('الكورسات والمحاضرات والحضور', 'Courses & Attendance')}
+                    </CardTitle>
+                    <CardDescription className="text-xs mt-1 leading-relaxed">
+                      {ar(
+                        'تفاصيل الكورسات والمستفيدين وحالات الاكتمال ونسب الحضور والإلغاء.',
+                        'Courses, beneficiaries, completion status, attendance & cancellation rates.',
+                      )}
+                    </CardDescription>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-4 pt-0">
+                  <div className="rounded-xl bg-muted/30 px-3.5 py-2.5 grid grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <span className="text-muted-foreground block">{ar('كمّل / مكمّلش', 'Done / Inc')}</span>
+                      <span className="font-semibold tabular-nums">
+                        {data.coursesKpis.completedCourses} / {data.coursesKpis.incompleteCourses}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground block">{ar('الحضور / الإلغاء', 'Att / Canc')}</span>
+                      <span className="font-semibold tabular-nums">
+                        {data.coursesKpis.beneficiaryAttendanceRate}% / {data.coursesKpis.lectureCancellationRate}%
+                      </span>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full gap-2 rounded-xl"
+                    onClick={() =>
+                      runExport(
+                        () => exportExecutiveCoursesSheet(exportOpts),
+                        'تم تحميل شيت الكورسات',
+                        'Courses sheet downloaded',
+                      )
+                    }
+                  >
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    {ar('تحميل شيت الكورسات', 'Download Courses')}
+                  </Button>
+                </CardContent>
+              </Card>
+
+              {/* 3. Quran Circles */}
+              <Card className="border-border/60 shadow-none rounded-2xl flex flex-col justify-between">
+                <CardHeader className="pb-3 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                      <BookOpen className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <Badge variant="secondary" className="tabular-nums font-normal">
+                      {data.quranKpis.totalCircles} {ar('حلقة', 'circles')}
+                    </Badge>
+                  </div>
+                  <div>
+                    <CardTitle className="text-base font-semibold">
+                      {ar('حلقات القرآن والمحفظون', 'Quran Circles')}
+                    </CardTitle>
+                    <CardDescription className="text-xs mt-1 leading-relaxed">
+                      {ar(
+                        'بيانات الحلقات والمحفظين وأعداد المستفيدين والجلسات ونسبة الحضور.',
+                        'Circles, teachers, enrolled beneficiaries, sessions & attendance rate.',
+                      )}
+                    </CardDescription>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-4 pt-0">
+                  <div className="rounded-xl bg-muted/30 px-3.5 py-2.5 grid grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <span className="text-muted-foreground block">{ar('المستفيدون', 'Enrolled')}</span>
+                      <span className="font-semibold tabular-nums">{data.quranKpis.totalEnrolled}</span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground block">{ar('الجلسات • الحضور', 'Sess • Att')}</span>
+                      <span className="font-semibold tabular-nums">
+                        {data.quranKpis.totalSessions} • {data.quranKpis.overallAttendanceRate}%
+                      </span>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full gap-2 rounded-xl"
+                    onClick={() =>
+                      runExport(
+                        () => exportExecutiveQuranSheet(exportOpts),
+                        'تم تحميل شيت حلقات القرآن',
+                        'Quran circles sheet downloaded',
+                      )
+                    }
+                  >
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    {ar('تحميل شيت حلقات القرآن', 'Download Quran')}
+                  </Button>
+                </CardContent>
+              </Card>
+
+              {/* 4. Caravans */}
+              <Card className="border-border/60 shadow-none rounded-2xl flex flex-col justify-between">
+                <CardHeader className="pb-3 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                      <Bus className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {data.caravansKpis.unrecordedCaravans > 0 && (
+                        <Badge variant="outline" className="bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/35 gap-1 font-normal">
+                          <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                          {data.caravansKpis.unrecordedCaravans}
+                        </Badge>
+                      )}
+                      <Badge variant="secondary" className="tabular-nums font-normal">
+                        {data.caravansKpis.totalCaravans} {ar('قافلة', 'caravans')}
+                      </Badge>
+                    </div>
+                  </div>
+                  <div>
+                    <CardTitle className="text-base font-semibold">
+                      {ar('القوافل والمشاركون والوجبات', 'Caravans & Meals')}
+                    </CardTitle>
+                    <CardDescription className="text-xs mt-1 leading-relaxed">
+                      {ar(
+                        'القوافل المكتملة والمجدولة وغير المسجلة والملغاة مع الوجبات والشنط.',
+                        'Completed, scheduled, unrecorded & cancelled caravans with meals & bags.',
+                      )}
+                    </CardDescription>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-4 pt-0">
+                  <div className="rounded-xl bg-muted/30 px-3.5 py-2.5 grid grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <span className="text-muted-foreground block">{ar('مكتملة / مجدولة', 'Done / Sched')}</span>
+                      <span className="font-semibold tabular-nums">
+                        {data.caravansKpis.completedCaravans} / {data.caravansKpis.upcomingCaravans}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground block">{ar('المشاركون', 'Participants')}</span>
+                      <span className="font-semibold tabular-nums">{data.caravansKpis.totalParticipants}</span>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full gap-2 rounded-xl"
+                    onClick={() =>
+                      runExport(
+                        () => exportExecutiveCaravansSheet(exportOpts),
+                        'تم تحميل شيت القوافل',
+                        'Caravans sheet downloaded',
+                      )
+                    }
+                  >
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    {ar('تحميل شيت القوافل', 'Download Caravans')}
+                  </Button>
+                </CardContent>
+              </Card>
+
+              {/* 5. Events */}
+              <Card className="border-border/60 shadow-none rounded-2xl flex flex-col justify-between">
+                <CardHeader className="pb-3 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400">
+                      <Calendar className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <Badge variant="secondary" className="tabular-nums font-normal">
+                      {data.eventsKpis.totalEvents} {ar('فعالية', 'events')}
+                    </Badge>
+                  </div>
+                  <div>
+                    <CardTitle className="text-base font-semibold">
+                      {ar('الفعاليات (الإيفينتات)', 'Events & Participants')}
+                    </CardTitle>
+                    <CardDescription className="text-xs mt-1 leading-relaxed">
+                      {ar(
+                        'سجل الفعاليات وتوزيع المتطوعين والضيوف والمستفيدين لكل فرع ولجنة.',
+                        'Recorded events with volunteers, guests & beneficiaries per branch.',
+                      )}
+                    </CardDescription>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-4 pt-0">
+                  <div className="rounded-xl bg-muted/30 px-3.5 py-2.5 flex items-center justify-between text-xs">
+                    <span className="text-muted-foreground">{ar('إجمالي المشاركين', 'Total participants')}</span>
+                    <span className="font-semibold tabular-nums">{data.eventsKpis.totalParticipants}</span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full gap-2 rounded-xl"
+                    onClick={() =>
+                      runExport(
+                        () => exportExecutiveEventsSheet(exportOpts),
+                        'تم تحميل شيت الفعاليات',
+                        'Events sheet downloaded',
+                      )
+                    }
+                  >
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    {ar('تحميل شيت الفعاليات', 'Download Events')}
+                  </Button>
+                </CardContent>
+              </Card>
+
+              {/* 6. Volunteers by Level */}
+              <Card className="border-border/60 shadow-none rounded-2xl flex flex-col justify-between">
+                <CardHeader className="pb-3 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                      <Users className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <Badge variant="secondary" className="tabular-nums font-normal">
+                      {data.volunteersKpis.totalVolunteers} {ar('مسؤول ومشروع', 'leaders')}
+                    </Badge>
+                  </div>
+                  <div>
+                    <CardTitle className="text-base font-semibold">
+                      {ar('المسؤولون ومشاريع المسؤولين', 'Branch Leadership Levels')}
+                    </CardTitle>
+                    <CardDescription className="text-xs mt-1 leading-relaxed">
+                      {ar(
+                        'توزيع المسؤولين ومشاريع المسؤولين لكل فرع (النشطين والمرفودين بدون نقاط أو مشاركات).',
+                        'Responsible & project responsible breakdown per branch (no points).',
+                      )}
+                    </CardDescription>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-4 pt-0">
+                  <div className="rounded-xl bg-muted/30 px-3.5 py-2.5 grid grid-cols-2 gap-2 text-center text-xs">
+                    <div>
+                      <span className="text-muted-foreground block">{ar('مسؤول', 'Responsible')}</span>
+                      <span className="font-semibold tabular-nums">{data.volunteersKpis.responsibleCount}</span>
+                    </div>
+                    <div>
+                      <span className="text-muted-foreground block">{ar('مشروع مسؤول', 'Project Resp')}</span>
+                      <span className="font-semibold tabular-nums">{data.volunteersKpis.projectResponsibleCount}</span>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full gap-2 rounded-xl"
+                    onClick={() =>
+                      runExport(
+                        () => exportExecutiveVolunteersSheet(exportOpts),
+                        'تم تحميل شيت المسؤولين والمشاريع',
+                        'Volunteers sheet downloaded',
+                      )
+                    }
+                  >
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    {ar('تحميل شيت المسؤولين والمشاريع', 'Download Leadership')}
+                  </Button>
+                </CardContent>
+              </Card>
+            </div>
           </div>
         </>
       )}

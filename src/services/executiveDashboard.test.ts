@@ -192,12 +192,11 @@ describe('executiveDashboard.service', () => {
     expect(result.eventsKpis.totalBeneficiaries).toBe(2);
     expect(result.eventsKpis.totalParticipants).toBe(4);
 
-    // 5. Volunteers by level (active + dismissed together, system/admin/executive excluded, no points)
-    expect(result.volunteersKpis.totalVolunteers).toBe(3);
+    // 5. Branch leadership (active + dismissed responsible/project_responsible; hides under_follow_up & system/admin/executive)
+    expect(result.volunteersKpis.totalVolunteers).toBe(2);
     expect(result.volunteersKpis.responsibleCount).toBe(1);
     expect(result.volunteersKpis.projectResponsibleCount).toBe(1);
-    expect(result.volunteersKpis.underFollowUpCount).toBe(1);
-    expect(result.volunteers.map((v) => v.id).sort()).toEqual(['u1', 'u2', 'u3']);
+    expect(result.volunteers.map((v) => v.id).sort()).toEqual(['u1', 'u2']);
     expect(result.volunteers.find((v) => v.id === 'u2')?.isActive).toBe(false);
 
     // 6. Branch comparison matrix

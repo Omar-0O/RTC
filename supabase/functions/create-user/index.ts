@@ -14,7 +14,7 @@ import {
     normalizeRole,
     type AppRole,
 } from '../_shared/authz.ts'
-import { BranchEmailError, buildBranchEmail } from '../_shared/branchEmail.ts'
+import { BranchEmailError, EXECUTIVE_EMAIL_TAG, buildBranchEmail } from '../_shared/branchEmail.ts'
 
 interface CreateUserBody {
     email: string;
@@ -97,10 +97,14 @@ Deno.serve(async (req: Request) => {
             throw httpError('Forbidden: ashbal managers can only create volunteer accounts', 403)
         }
 
+        const isExecutiveTarget = targetRole === 'executive'
         const requestedBranchId = branchId?.trim() || null
         let resolvedBranchId: string | null = null
 
-        if (requesterIsGlobal) {
+        if (isExecutiveTarget) {
+            // Technical Director is a central role across all branches (no branch or committee)
+            resolvedBranchId = null
+        } else if (requesterIsGlobal) {
             resolvedBranchId = requestedBranchId || requester.branchId
             if (requestedBranchId) {
                 const { data: branchRow, error: branchError } = await supabaseAdmin
@@ -124,25 +128,29 @@ Deno.serve(async (req: Request) => {
         }
 
         const normalizedCommitteeId =
-            !committeeId || committeeId === 'general' ? null : committeeId.trim()
+            isExecutiveTarget || !committeeId || committeeId === 'general' ? null : committeeId.trim()
 
-        if (!resolvedBranchId) {
-            throw httpError('Branch is required to create a user', 400)
-        }
+        let emailTag: string | null | undefined = EXECUTIVE_EMAIL_TAG
+        if (!isExecutiveTarget) {
+            if (!resolvedBranchId) {
+                throw httpError('Branch is required to create a user', 400)
+            }
 
-        const { data: tagRow, error: tagError } = await supabaseAdmin
-            .from('branches')
-            .select('email_tag')
-            .eq('id', resolvedBranchId)
-            .maybeSingle()
+            const { data: tagRow, error: tagError } = await supabaseAdmin
+                .from('branches')
+                .select('email_tag')
+                .eq('id', resolvedBranchId)
+                .maybeSingle()
 
-        if (tagError) {
-            throw httpError(`Database error verifying branch email tag: ${tagError.message}`, 500)
+            if (tagError) {
+                throw httpError(`Database error verifying branch email tag: ${tagError.message}`, 500)
+            }
+            emailTag = tagRow?.email_tag
         }
 
         let finalEmail: string
         try {
-            finalEmail = buildBranchEmail(email, tagRow?.email_tag)
+            finalEmail = buildBranchEmail(email, emailTag)
         } catch (emailErr) {
             if (emailErr instanceof BranchEmailError) {
                 throw httpError(emailErr.message, emailErr.status)
@@ -196,21 +204,22 @@ Deno.serve(async (req: Request) => {
         }
 
         try {
-            const resolvedLevel = level || 'under_follow_up'
+            const resolvedLevel = isExecutiveTarget ? 'responsible' : (level || 'under_follow_up')
             const { error: profileError } = await supabaseAdmin
                 .from('profiles')
                 .update({
                     full_name: fullName,
                     full_name_ar: fullNameAr,
-                    committee_id: normalizedCommitteeId,
-                    branch_id: resolvedBranchId || undefined,
+                    committee_id: isExecutiveTarget ? null : normalizedCommitteeId,
+                    branch_id: isExecutiveTarget ? null : (resolvedBranchId || undefined),
                     phone: phone || null,
                     level: resolvedLevel,
                     join_date: joinDate || undefined,
                     birth_date: birthDate || null,
-                    attended_mini_camp: resolvedLevel === 'under_follow_up' ? (attendedMiniCamp ?? false) : null,
-                    attended_camp: resolvedLevel === 'project_responsible' ? (attendedCamp ?? false) : null,
-                    is_ashbal: Boolean(isAshbal),
+                    attended_mini_camp: isExecutiveTarget ? null : (resolvedLevel === 'under_follow_up' ? (attendedMiniCamp ?? false) : null),
+                    attended_camp: isExecutiveTarget ? null : (resolvedLevel === 'project_responsible' ? (attendedCamp ?? false) : null),
+                    is_ashbal: isExecutiveTarget ? false : Boolean(isAshbal),
+                    ...(isExecutiveTarget ? { auto_dismissal_enabled: false, is_active: true } : {}),
                 })
                 .eq('id', userData.user.id)
 

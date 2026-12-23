@@ -83,14 +83,8 @@ const getCaravanTypeLabel = (type: string | null, isRTL: boolean): string => {
 };
 
 const getLevelLabel = (level: string, isRTL: boolean): string => {
-  switch (level) {
-    case 'responsible':
-      return isRTL ? 'مسؤول' : 'Responsible';
-    case 'project_responsible':
-      return isRTL ? 'مشروع مسؤول' : 'Project Responsible';
-    default:
-      return isRTL ? 'تحت المتابعة' : 'Under Follow Up';
-  }
+  if (level === 'responsible') return isRTL ? 'مسؤول' : 'Responsible';
+  return isRTL ? 'مشروع مسؤول' : 'Project Responsible';
 };
 
 const getQuranHealthLabel = (status: string, isRTL: boolean): string => {
@@ -142,13 +136,12 @@ function appendBranchSummarySheet(wb: StyledWorkbook, opts: ExecutiveExportOptio
     ar('مشاركو الفعاليات', 'Event Participants'),
     ar('المسؤولون', 'Responsibles'),
     ar('مشاريع المسؤولين', 'Project Responsibles'),
-    ar('تحت المتابعة', 'Under Follow Up'),
-    ar('إجمالي المتطوعين', 'Total Volunteers'),
+    ar('إجمالي المسؤولين والمشاريع', 'Total Leadership'),
   ];
 
   const sheet = wb.addSheet(ar('ملخص مقارنة الفروع', 'Branches Summary'), {
     colWidths: [
-      22, 14, 13, 14, 13, 16, 15, 15, 13, 16, 13, 15, 13, 14, 14, 15, 15, 12, 15, 13, 16, 14, 15,
+      22, 14, 13, 14, 13, 16, 15, 15, 13, 16, 13, 15, 13, 14, 14, 15, 15, 12, 15, 13, 16, 18,
     ],
     freezeRow: 4,
     rtl: isRTL,
@@ -199,8 +192,7 @@ function appendBranchSummarySheet(wb: StyledWorkbook, opts: ExecutiveExportOptio
     sheet.setNumber(rowIdx, 19, b.events.totalParticipants, num);
     sheet.setNumber(rowIdx, 20, b.volunteers.responsibleCount, XlsxStyle.CourseHighlightInt);
     sheet.setNumber(rowIdx, 21, b.volunteers.projectResponsibleCount, XlsxStyle.EmeraldHighlightInt);
-    sheet.setNumber(rowIdx, 22, b.volunteers.underFollowUpCount, num);
-    sheet.setNumber(rowIdx, 23, b.volunteers.totalVolunteers, XlsxStyle.BoldIntCenter);
+    sheet.setNumber(rowIdx, 22, b.volunteers.totalVolunteers, XlsxStyle.BoldIntCenter);
     rowIdx += 1;
   });
 
@@ -227,8 +219,7 @@ function appendBranchSummarySheet(wb: StyledWorkbook, opts: ExecutiveExportOptio
   sheet.setNumber(rowIdx, 19, data.eventsKpis.totalParticipants, XlsxStyle.GrandTotalInt);
   sheet.setNumber(rowIdx, 20, data.volunteersKpis.responsibleCount, XlsxStyle.GrandTotalInt);
   sheet.setNumber(rowIdx, 21, data.volunteersKpis.projectResponsibleCount, XlsxStyle.GrandTotalInt);
-  sheet.setNumber(rowIdx, 22, data.volunteersKpis.underFollowUpCount, XlsxStyle.GrandTotalInt);
-  sheet.setNumber(rowIdx, 23, data.volunteersKpis.totalVolunteers, XlsxStyle.GrandTotalInt);
+  sheet.setNumber(rowIdx, 22, data.volunteersKpis.totalVolunteers, XlsxStyle.GrandTotalInt);
 
   // Append Monthly Trend Section below branch summary
   if (data.monthlyTrends.length > 0) {
@@ -672,7 +663,7 @@ function appendVolunteersSheet(wb: StyledWorkbook, opts: ExecutiveExportOptions)
   sheet.addBanner(
     1,
     headers.length,
-    ar(`المسؤولون ومشاريع المسؤولين والمتطوعون — ${scopeLabel}`, `Responsibles, Project Responsibles & Volunteers — ${scopeLabel}`),
+    ar(`المسؤولون ومشاريع المسؤولين — ${scopeLabel}`, `Responsibles & Project Responsibles — ${scopeLabel}`),
     XlsxStyle.NavyBannerTitle,
     32,
   );
@@ -680,8 +671,8 @@ function appendVolunteersSheet(wb: StyledWorkbook, opts: ExecutiveExportOptions)
     2,
     headers.length,
     ar(
-      `مسؤول: ${data.volunteersKpis.responsibleCount}  •  مشروع مسؤول: ${data.volunteersKpis.projectResponsibleCount}  •  تحت المتابعة: ${data.volunteersKpis.underFollowUpCount}  •  الإجمالي: ${data.volunteersKpis.totalVolunteers}  •  التاريخ: ${todayIso}`,
-      `Responsible: ${data.volunteersKpis.responsibleCount}  •  Project Responsible: ${data.volunteersKpis.projectResponsibleCount}  •  Under Follow Up: ${data.volunteersKpis.underFollowUpCount}  •  Total: ${data.volunteersKpis.totalVolunteers}  •  Date: ${todayIso}`,
+      `مسؤول: ${data.volunteersKpis.responsibleCount}  •  مشروع مسؤول: ${data.volunteersKpis.projectResponsibleCount}  •  الإجمالي: ${data.volunteersKpis.totalVolunteers}  •  التاريخ: ${todayIso}`,
+      `Responsible: ${data.volunteersKpis.responsibleCount}  •  Project Responsible: ${data.volunteersKpis.projectResponsibleCount}  •  Total: ${data.volunteersKpis.totalVolunteers}  •  Date: ${todayIso}`,
     ),
     XlsxStyle.SubtitleBanner,
     22,
@@ -696,22 +687,18 @@ function appendVolunteersSheet(wb: StyledWorkbook, opts: ExecutiveExportOptions)
       ar('الفرع', 'Branch'),
       ar('مسؤول', 'Responsible'),
       ar('مشروع مسؤول', 'Project Responsible'),
-      ar('تحت المتابعة', 'Under Follow Up'),
       ar('الإجمالي', 'Total'),
     ],
     XlsxStyle.EmeraldHeader,
   );
   rowIdx += 1;
 
-  data.branchSummaries.forEach((b, i) => {
-    const zebra = i % 2 === 1;
-    const num = zebra ? XlsxStyle.IntCenterZebra : XlsxStyle.IntCenter;
+  data.branchSummaries.forEach((b) => {
     sheet.setRowHeight(rowIdx, 21);
     sheet.setText(rowIdx, 1, isRTL ? b.branchNameAr || b.branchName : b.branchName, XlsxStyle.BoldTextRight);
     sheet.setNumber(rowIdx, 2, b.volunteers.responsibleCount, XlsxStyle.CourseHighlightInt);
     sheet.setNumber(rowIdx, 3, b.volunteers.projectResponsibleCount, XlsxStyle.EmeraldHighlightInt);
-    sheet.setNumber(rowIdx, 4, b.volunteers.underFollowUpCount, num);
-    sheet.setNumber(rowIdx, 5, b.volunteers.totalVolunteers, XlsxStyle.BoldIntCenter);
+    sheet.setNumber(rowIdx, 4, b.volunteers.totalVolunteers, XlsxStyle.BoldIntCenter);
     rowIdx += 1;
   });
 
@@ -719,15 +706,14 @@ function appendVolunteersSheet(wb: StyledWorkbook, opts: ExecutiveExportOptions)
   sheet.setText(rowIdx, 1, ar('الإجمالي', 'Total'), XlsxStyle.GrandTotalLabel);
   sheet.setNumber(rowIdx, 2, data.volunteersKpis.responsibleCount, XlsxStyle.GrandTotalInt);
   sheet.setNumber(rowIdx, 3, data.volunteersKpis.projectResponsibleCount, XlsxStyle.GrandTotalInt);
-  sheet.setNumber(rowIdx, 4, data.volunteersKpis.underFollowUpCount, XlsxStyle.GrandTotalInt);
-  sheet.setNumber(rowIdx, 5, data.volunteersKpis.totalVolunteers, XlsxStyle.GrandTotalInt);
+  sheet.setNumber(rowIdx, 4, data.volunteersKpis.totalVolunteers, XlsxStyle.GrandTotalInt);
 
   // Full Directory (without points or participations)
   rowIdx += 2;
   sheet.addBanner(
     rowIdx,
     headers.length,
-    ar('قائمة المتطوعين والدرجات واللجان (بدون نقاط أو مشاركات)', 'Volunteers Directory by Level & Committee'),
+    ar('قائمة المسؤولين ومشاريع المسؤولين واللجان (بدون نقاط أو مشاركات)', 'Branch Leadership Directory by Level & Committee'),
     XlsxStyle.SectionHeader,
     24,
   );
@@ -736,7 +722,7 @@ function appendVolunteersSheet(wb: StyledWorkbook, opts: ExecutiveExportOptions)
   rowIdx += 1;
 
   const sortedVolunteers = [...data.volunteers].sort((a, b) => {
-    const order = { responsible: 0, project_responsible: 1, under_follow_up: 2 };
+    const order = { responsible: 0, project_responsible: 1 };
     const diff = order[a.level] - order[b.level];
     if (diff !== 0) return diff;
     return (a.branchNameAr || a.branchName).localeCompare(b.branchNameAr || b.branchName);
