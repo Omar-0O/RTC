@@ -6,6 +6,7 @@ import {
   canManageTargetUser,
   canManageUserRoles,
   canModifyTargetUserRole,
+  canResetTargetUserPassword,
   getAssignableRoles,
   getPrimaryRole,
   getRoleLabel,
@@ -230,20 +231,77 @@ describe('roles utility', () => {
         branchId: branchB,
         isAshbal: false,
       };
+      const headHrRequester: RequesterContext = {
+        id: 'head-hr-1',
+        roles: ['head_hr'],
+        branchId: branchA,
+      };
+      const headCaravansTarget: TargetContext = {
+        id: 'caravans-target',
+        roles: ['head_caravans'],
+        branchId: branchA,
+        isAshbal: false,
+      };
+      const peerHeadHrTarget: TargetContext = {
+        id: 'head-hr-2',
+        roles: ['head_hr'],
+        branchId: branchA,
+        isAshbal: false,
+      };
+      const hrTarget: TargetContext = {
+        id: 'hr-target',
+        roles: ['hr'],
+        branchId: branchA,
+        isAshbal: false,
+      };
 
       expect(() => assertCanCreateUsers(volunteerRequester)).toThrow(/user creation access required/);
       expect(() => assertCanManageTarget(volunteerRequester, sameBranchVolunteer)).toThrow(/user creation access required/);
       expect(() => assertCanManageTarget(committeeLeaderRequester, adminTarget)).toThrow(/only admins can manage/);
       expect(() => assertCanManageTarget(committeeLeaderRequester, peerLeaderTarget)).toThrow(/only branch or HR managers/);
+      expect(() => assertCanManageTarget(committeeLeaderRequester, headCaravansTarget)).toThrow(/only branch or HR managers/);
+      expect(() => assertCanManageTarget(committeeLeaderRequester, hrTarget)).toThrow(/only branch or HR managers/);
       expect(() => assertCanManageTarget(committeeLeaderRequester, otherBranchVolunteer)).toThrow(/outside your branch scope/);
       expect(() => assertCanManageTarget(committeeLeaderRequester, sameBranchVolunteer)).not.toThrow();
+      expect(() => assertCanManageTarget(headHrRequester, headCaravansTarget)).not.toThrow();
+      expect(() => assertCanManageTarget(headHrRequester, hrTarget)).not.toThrow();
+      expect(() => assertCanManageTarget(headHrRequester, peerHeadHrTarget)).toThrow(/only global admins can manage privileged/);
+      expect(() => assertCanManageTarget(headHrRequester, otherBranchVolunteer)).toThrow(/outside your branch scope/);
       expect(() => assertCanManageTarget(hrRequester, peerLeaderTarget)).not.toThrow();
+      expect(() => assertCanManageTarget(hrRequester, headCaravansTarget)).not.toThrow();
       expect(() => assertCanManageTarget(hrRequester, adminTarget)).toThrow(/only admins can manage/);
       expect(() => assertCanManageTarget(hrRequester, executiveTarget)).toThrow(/only admins can manage/);
       expect(() => assertCanManageTarget(executiveRequester, adminTarget)).toThrow(/only admins can manage/);
       expect(() => assertCanManageTarget(executiveRequester, executiveTarget)).toThrow(/only admins can manage/);
       expect(() => assertCanManageTarget(executiveRequester, otherBranchVolunteer)).not.toThrow();
       expect(() => assertCanManageTarget(executiveRequester, branchAdminOtherBranch)).not.toThrow();
+    });
+
+    it('aligns canResetTargetUserPassword with delegated branch role boundaries', () => {
+      for (const actor of ['head_hr', 'hr', 'supervisor', 'branch_admin'] as const) {
+        for (const delegated of BRANCH_DELEGATED_ROLES) {
+          expect(canResetTargetUserPassword(actor, delegated)).toBe(true);
+        }
+        for (const protectedRole of ['admin', 'executive', 'branch_admin', 'head_hr', 'supervisor'] as const) {
+          expect(canResetTargetUserPassword(actor, protectedRole)).toBe(false);
+        }
+      }
+
+      for (const actor of ['head_ashbal', 'head_quran', 'committee_leader'] as const) {
+        expect(canResetTargetUserPassword(actor, 'volunteer')).toBe(true);
+        expect(canResetTargetUserPassword(actor, 'marketing_member')).toBe(true);
+        expect(canResetTargetUserPassword(actor, 'committee_leader')).toBe(false);
+        expect(canResetTargetUserPassword(actor, 'head_caravans')).toBe(false);
+        expect(canResetTargetUserPassword(actor, 'hr')).toBe(false);
+        expect(canResetTargetUserPassword(actor, 'head_hr')).toBe(false);
+      }
+
+      expect(canResetTargetUserPassword('executive', 'head_hr')).toBe(true);
+      expect(canResetTargetUserPassword('executive', 'branch_admin')).toBe(true);
+      expect(canResetTargetUserPassword('executive', 'executive')).toBe(false);
+      expect(canResetTargetUserPassword('executive', 'admin')).toBe(false);
+      expect(canResetTargetUserPassword('admin', 'executive')).toBe(true);
+      expect(canResetTargetUserPassword('volunteer', 'volunteer')).toBe(false);
     });
 
     it('validates role normalization strictly', () => {

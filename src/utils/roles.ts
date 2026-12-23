@@ -99,6 +99,8 @@ export const ADMIN_ASSIGNABLE_ROLES: readonly UserRole[] = [
 const GLOBAL_ROLE_MANAGERS: readonly UserRole[] = ['admin', 'executive'];
 const BRANCH_ROLE_MANAGERS: readonly UserRole[] = ['branch_admin', 'head_hr', 'supervisor'];
 const USER_ACCOUNT_MANAGERS: readonly UserRole[] = ['branch_admin', 'head_hr', 'supervisor', 'hr'];
+const NON_LEADERSHIP_ROLES: readonly UserRole[] = ['volunteer', 'marketing_member'];
+const LOWER_TIER_PASSWORD_MANAGERS: readonly UserRole[] = ['head_ashbal', 'head_quran', 'committee_leader'];
 
 /**
  * Returns whether an actor with `actorRole` is permitted to assign user roles.
@@ -151,6 +153,26 @@ export function canManageTargetUser(actorRole: UserRole, targetRole: UserRole): 
   }
   if (USER_ACCOUNT_MANAGERS.includes(actorRole)) {
     return targetRole !== 'admin' && targetRole !== 'executive';
+  }
+  return false;
+}
+
+/**
+ * Returns whether `actorRole` is permitted to reset the password of an account
+ * holding `targetRole`, matching the `update_user_password` RPC hierarchy.
+ */
+export function canResetTargetUserPassword(actorRole: UserRole, targetRole: UserRole): boolean {
+  if (actorRole === 'admin') {
+    return true;
+  }
+  if (actorRole === 'executive') {
+    return targetRole !== 'admin' && targetRole !== 'executive';
+  }
+  if (USER_ACCOUNT_MANAGERS.includes(actorRole)) {
+    return BRANCH_DELEGATED_ROLES.includes(targetRole);
+  }
+  if (LOWER_TIER_PASSWORD_MANAGERS.includes(actorRole)) {
+    return NON_LEADERSHIP_ROLES.includes(targetRole);
   }
   return false;
 }

@@ -95,6 +95,7 @@ import { AvatarCropPanel } from '@/components/admin/AvatarCropPanel';
 import { UserAccountDialogContent, type UserAccountForm } from '@/components/admin/UserAccountDialogContent';
 import { ALL_FEATURES, getRoleDefaultFeatures } from '@/utils/userFeatures';
 import { BranchEmailError, buildBranchEmail } from '@/utils/branchEmail';
+import { canResetTargetUserPassword } from '@/utils/roles';
 import { deduplicateCommitteesByName } from '@/services/committees.service';
 
 type CsvRow = SpreadsheetRow;
@@ -115,7 +116,7 @@ const getErrorMessage = (error: unknown, fallback: string): string => {
 export default function UserManagement() {
   const { t, language, isRTL } = useLanguage();
   const { activeBranch, branches, canViewAllBranches, userBranchId } = useBranch();
-  const { primaryRole } = useAuth();
+  const { user: currentUser, primaryRole } = useAuth();
   // ── Pagination state ──
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 300;
@@ -415,6 +416,12 @@ export default function UserManagement() {
     setIsEditDialogOpen(true);
   };
 
+  const canChangeSelectedUserPassword = Boolean(
+    selectedUser &&
+    selectedUser.id !== currentUser?.id &&
+    canResetTargetUserPassword(primaryRole, selectedUser.role)
+  );
+
   const handleEditUser = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!selectedUser) return;
@@ -422,7 +429,7 @@ export default function UserManagement() {
       toast.error(isRTL ? "يرجى ملء جميع الحقول المطلوبة" : "Please fill in all required fields");
       return;
     }
-    if (formPassword && formPassword.length < 6) {
+    if (canChangeSelectedUserPassword && formPassword && formPassword.length < 6) {
       toast.error(isRTL ? "يجب أن تتكون كلمة المرور من 6 أحرف على الأقل" : "Password must be at least 6 characters");
       return;
     }
@@ -433,7 +440,8 @@ export default function UserManagement() {
         phone: formPhone.trim() || null, committeeId: formCommitteeId || null, branchId: formBranchId || null, level: formLevel,
         attendedMiniCamp: formAttendedMiniCamp, attendedCamp: formAttendedCamp, isAshbal: formIsAshbal,
         autoDismissalEnabled: formAutoDismissalEnabled, joinDate: formJoinDate,
-        birthDate: formBirthDate || null, role: formRole, previousRole: selectedUser.role, password: formPassword || undefined,
+        birthDate: formBirthDate || null, role: formRole, previousRole: selectedUser.role,
+        password: canChangeSelectedUserPassword && formPassword ? formPassword : undefined,
         avatarFile: formAvatarFile,
       });
       toast.success(language === "ar" ? "تم تحديث بيانات المستخدم بنجاح" : "User updated successfully");
@@ -619,6 +627,7 @@ export default function UserManagement() {
       }}>
         <UserAccountDialogContent
           mode="edit" isRTL={isRTL} primaryRole={primaryRole} canViewAllBranches={canViewAllBranches}
+          canChangePassword={canChangeSelectedUserPassword}
           form={accountForm} committees={committees} branches={branches} avatarPreview={formAvatarPreview}
           avatarInput={<Input type="file" accept={SAFE_IMAGE_ACCEPT} ref={fileInputRef} onChange={handleAvatarSelect} className="cursor-pointer" />}
           cropPanel={<AvatarCropPanel image={isCropping ? tempImageSrc : null} crop={crop} zoom={zoom} isRTL={isRTL} onCropChange={setCrop} onCropComplete={onCropComplete} onZoomChange={setZoom} onCancel={() => { setIsCropping(false); setTempImageSrc(null); setFormAvatarFile(null); }} onSave={showCroppedImage} />}

@@ -285,6 +285,11 @@ export function assertSameBranch(requester: RequesterContext, target: TargetCont
   }
 }
 
+const NON_LEADERSHIP_ROLES = new Set<AppRole>([
+  'volunteer',
+  'marketing_member',
+])
+
 export function hasProtectedRole(target: TargetContext): boolean {
   return target.roles.some((role) => !DELEGATED_TARGET_ROLES.has(role))
 }
@@ -319,10 +324,12 @@ export function assertCanManageTarget(
     throw httpError('Forbidden: only global admins can manage privileged accounts', 403)
   }
 
+  const targetHasLeadershipRole = target.roles.some((role) => !NON_LEADERSHIP_ROLES.has(role))
+
   if (
-    target.roles.includes('committee_leader') &&
+    targetHasLeadershipRole &&
     !requester.roles.some((role) => BRANCH_ROLE_MANAGERS.has(role))
   ) {
-    throw httpError('Forbidden: only branch or HR managers can manage committee leaders', 403)
+    throw httpError('Forbidden: only branch or HR managers can manage leadership accounts', 403)
   }
 }
