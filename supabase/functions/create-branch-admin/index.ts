@@ -9,7 +9,7 @@ import {
     assertJsonRequest,
     json,
 } from '../_shared/authz.ts'
-import { BranchEmailError, buildBranchEmail } from '../_shared/branchEmail.ts'
+import { BranchEmailError, CENTRAL_EMAIL_TAG, buildBranchEmail } from '../_shared/branchEmail.ts'
 
 interface CreateBranchAdminBody {
     branchId?: string
@@ -44,7 +44,7 @@ async function ensureBranchAdmin(
 
     let email: string
     try {
-        email = buildBranchEmail(branch.code, branch.email_tag)
+        email = buildBranchEmail(branch.code, CENTRAL_EMAIL_TAG)
     } catch (err) {
         const message = err instanceof BranchEmailError ? err.message : getErrorMessage(err)
         return { ...base, email: '', created: false, error: message }

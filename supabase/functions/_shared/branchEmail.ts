@@ -2,7 +2,21 @@
 // Shared by the create-user / create-branch-admin Edge Functions and unit-tested from vitest.
 
 export const LOCAL_PART_REGEX = /^[a-z0-9._+-]{1,64}$/
-export const EXECUTIVE_EMAIL_TAG = 'rtc.org'
+export const CENTRAL_EMAIL_TAG = 'rtc.org'
+export const EXECUTIVE_EMAIL_TAG = CENTRAL_EMAIL_TAG
+
+const CENTRAL_EMAIL_TAG_ROLES = new Set(['admin', 'executive', 'branch_admin'])
+const BRANCHLESS_ROLES = new Set(['admin', 'executive'])
+
+/** Roles whose new accounts use the central @rtc.org email tag instead of a branch tag. */
+export function usesCentralEmailTag(role: string | null | undefined): boolean {
+  return Boolean(role && CENTRAL_EMAIL_TAG_ROLES.has(role))
+}
+
+/** Central roles that are not tied to a single branch, committee, volunteer level, or dismissal. */
+export function isBranchlessRole(role: string | null | undefined): boolean {
+  return Boolean(role && BRANCHLESS_ROLES.has(role))
+}
 
 export class BranchEmailError extends Error {
   status: number

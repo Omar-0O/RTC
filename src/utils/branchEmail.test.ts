@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   BranchEmailError,
+  CENTRAL_EMAIL_TAG,
   EXECUTIVE_EMAIL_TAG,
   buildBranchEmail,
+  isBranchlessRole,
   isValidEmailTag,
   normalizeLocalPart,
   suggestEmailTag,
   tryBuildBranchEmail,
+  usesCentralEmailTag,
 } from './branchEmail';
 
 describe('branch email helpers', () => {
@@ -45,10 +48,23 @@ describe('branch email helpers', () => {
     expect(tryBuildBranchEmail('omar', undefined)).toBeNull();
   });
 
-  it('uses @rtc.org as the central Technical Director email tag', () => {
+  it('uses @rtc.org as the central email tag for admin, branch_admin, and executive', () => {
+    expect(CENTRAL_EMAIL_TAG).toBe('rtc.org');
     expect(EXECUTIVE_EMAIL_TAG).toBe('rtc.org');
-    expect(isValidEmailTag(EXECUTIVE_EMAIL_TAG)).toBe(true);
-    expect(buildBranchEmail('director', EXECUTIVE_EMAIL_TAG)).toBe('director@rtc.org');
-    expect(() => buildBranchEmail('director@faisal.org', EXECUTIVE_EMAIL_TAG)).toThrow(BranchEmailError);
+    expect(isValidEmailTag(CENTRAL_EMAIL_TAG)).toBe(true);
+    expect(buildBranchEmail('director', CENTRAL_EMAIL_TAG)).toBe('director@rtc.org');
+    expect(buildBranchEmail('ma', CENTRAL_EMAIL_TAG)).toBe('ma@rtc.org');
+    expect(() => buildBranchEmail('director@faisal.org', CENTRAL_EMAIL_TAG)).toThrow(BranchEmailError);
+
+    expect(usesCentralEmailTag('admin')).toBe(true);
+    expect(usesCentralEmailTag('executive')).toBe(true);
+    expect(usesCentralEmailTag('branch_admin')).toBe(true);
+    expect(usesCentralEmailTag('supervisor')).toBe(false);
+    expect(usesCentralEmailTag('volunteer')).toBe(false);
+
+    expect(isBranchlessRole('admin')).toBe(true);
+    expect(isBranchlessRole('executive')).toBe(true);
+    expect(isBranchlessRole('branch_admin')).toBe(false);
+    expect(isBranchlessRole('volunteer')).toBe(false);
   });
 });

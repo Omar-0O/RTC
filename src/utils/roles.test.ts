@@ -138,8 +138,8 @@ describe('roles utility', () => {
 
       expect(canManageUserRoles('admin')).toBe(true);
       expect(getAssignableRoles('admin')).toEqual(ADMIN_ASSIGNABLE_ROLES);
+      expect(ADMIN_ASSIGNABLE_ROLES).toContain('admin');
       expect(ADMIN_ASSIGNABLE_ROLES).toContain('executive');
-      expect(ADMIN_ASSIGNABLE_ROLES).not.toContain('admin');
       expect(canModifyTargetUserRole('admin', 'executive')).toBe(true);
       expect(canModifyTargetUserRole('admin', 'branch_admin')).toBe(true);
       expect(canManageTargetUser('admin', 'executive')).toBe(true);

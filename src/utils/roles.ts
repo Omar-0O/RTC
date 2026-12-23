@@ -79,6 +79,7 @@ export const ALL_ASSIGNABLE_ROLES: readonly UserRole[] = [
 
 export const ADMIN_ASSIGNABLE_ROLES: readonly UserRole[] = [
   'volunteer',
+  'admin',
   'executive',
   'branch_admin',
   'supervisor',

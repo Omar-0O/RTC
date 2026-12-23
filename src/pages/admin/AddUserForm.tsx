@@ -36,7 +36,7 @@ import { getSafeImageExtension, isSafeImageFile, SAFE_IMAGE_ACCEPT } from '@/uti
 import { isFutureDate } from '@/utils/dateUtils';
 import { getCroppedImg } from '@/utils/imageCrop';
 import { canManageUserRoles, getAssignableRoles, getRoleLabel } from '@/utils/roles';
-import { BranchEmailError, EXECUTIVE_EMAIL_TAG, buildBranchEmail } from '@/utils/branchEmail';
+import { BranchEmailError, CENTRAL_EMAIL_TAG, buildBranchEmail, isBranchlessRole, usesCentralEmailTag } from '@/utils/branchEmail';
 import { BranchEmailInput } from '@/components/admin/BranchEmailInput';
 
 type CommitteeOption = Pick<Database['public']['Tables']['committees']['Row'], 'id' | 'name' | 'name_ar' | 'branch_id'>;
@@ -215,8 +215,9 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
       return;
     }
 
-    const isExecutive = formRole === 'executive';
-    const selectedBranch = isExecutive
+    const isBranchless = isBranchlessRole(formRole);
+    const useCentralTag = usesCentralEmailTag(formRole);
+    const selectedBranch = isBranchless
       ? undefined
       : (branches.find((b) => b.id === formBranchId)
         ?? branches.find((b) => b.is_default)
@@ -224,11 +225,11 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
 
     let finalEmail: string;
     try {
-      finalEmail = buildBranchEmail(formEmail, isExecutive ? EXECUTIVE_EMAIL_TAG : selectedBranch?.email_tag);
+      finalEmail = buildBranchEmail(formEmail, useCentralTag ? CENTRAL_EMAIL_TAG : selectedBranch?.email_tag);
     } catch (err) {
       const msg = err instanceof BranchEmailError
         ? (isRTL
-          ? (isExecutive ? `اسم البريد الإلكتروني غير صالح أو لا يطابق الوسم @${EXECUTIVE_EMAIL_TAG}` : 'اسم البريد الإلكتروني غير صالح أو لا يطابق وسم الفرع')
+          ? (useCentralTag ? `اسم البريد الإلكتروني غير صالح أو لا يطابق الوسم @${CENTRAL_EMAIL_TAG}` : 'اسم البريد الإلكتروني غير صالح أو لا يطابق وسم الفرع')
           : err.message)
         : (isRTL ? 'بريد إلكتروني غير صالح' : 'Invalid email');
       toast.error(msg);
@@ -250,10 +251,10 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
           fullName: formName.trim(),
           fullNameAr: formNameAr.trim(),
           role: formRole,
-          committeeId: isExecutive ? null : (formCommitteeId || null),
-          branchId: isExecutive ? null : (selectedBranch?.id || formBranchId || null),
+          committeeId: isBranchless ? null : (formCommitteeId || null),
+          branchId: isBranchless ? null : (selectedBranch?.id || formBranchId || null),
           phone: formPhone.trim() || null,
-          level: isExecutive ? 'responsible' : formLevel,
+          level: isBranchless ? 'responsible' : formLevel,
           joinDate: formJoinDate,
         },
       });
@@ -284,8 +285,8 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
         }
       }
 
-      // Update attendance & ashbal status (skipped for Technical Director)
-      if (data.user && !isExecutive) {
+      // Update attendance & ashbal status (skipped for branchless central roles)
+      if (data.user && !isBranchless) {
         const updates: ProfileUpdate = {};
         if (formLevel === 'under_follow_up') updates.attended_mini_camp = formAttendedMiniCamp;
         if (formLevel === 'project_responsible') updates.attended_camp = formAttendedCamp;
@@ -299,7 +300,7 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
           updates.level = formLevel;
           await supabase.from('profiles').update(updates).eq('id', data.user.id);
         }
-      } else if (data.user && isExecutive && formBirthDate) {
+      } else if (data.user && isBranchless && formBirthDate) {
         await supabase.from('profiles').update({ birth_date: formBirthDate }).eq('id', data.user.id);
       }
 
@@ -361,8 +362,8 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
               id="email"
               value={formEmail}
               emailTag={
-                formRole === 'executive'
-                  ? EXECUTIVE_EMAIL_TAG
+                usesCentralEmailTag(formRole)
+                  ? CENTRAL_EMAIL_TAG
                   : (branches.find((b) => b.id === formBranchId) ?? branches.find((b) => b.is_default) ?? branches[0])?.email_tag
               }
               isRTL={isRTL}
@@ -427,7 +428,7 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
               </SelectContent>
             </Select>
           </div>
-          {formRole !== 'executive' && (
+          {!isBranchlessRole(formRole) && (
             <div className="grid gap-2">
               <Label htmlFor="level">{t('users.level')}</Label>
               <Select value={formLevel} onValueChange={(value) => setFormLevel(value as VolunteerLevel)} disabled={!['admin', 'head_hr'].includes(primaryRole)}>
@@ -443,7 +444,7 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
             </div>
           )}
         </div>
-        {formRole !== 'executive' && canViewAllBranches && branches.length > 0 && (
+        {!isBranchlessRole(formRole) && canViewAllBranches && branches.length > 0 && (
           <div className="grid gap-2">
             <Label htmlFor="branch">{language === 'ar' ? 'الفرع' : 'Branch'}</Label>
             <Select
@@ -466,7 +467,7 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
             </Select>
           </div>
         )}
-        {formRole !== 'executive' && (
+        {!isBranchlessRole(formRole) && (
           <div className="grid gap-2">
             <Label htmlFor="committee">{t('users.committee')}</Label>
             <Select
@@ -557,7 +558,7 @@ export function AddUserForm({ onSuccess, defaultIsAshbal = false }: AddUserFormP
         </div>
       </div>
 
-      {formRole !== 'executive' && (formLevel === 'under_follow_up' || formLevel === 'project_responsible') && (
+      {!isBranchlessRole(formRole) && (formLevel === 'under_follow_up' || formLevel === 'project_responsible') && (
         <div className="border-t pt-4 mt-4 pb-4">
           <h4 className="text-sm font-medium mb-4">
             {formLevel === 'under_follow_up'

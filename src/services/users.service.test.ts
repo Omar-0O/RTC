@@ -227,13 +227,18 @@ describe('users.service schema-cache fallback', () => {
     expect(mockDeleteEq).toHaveBeenCalledWith('user_id', 'u1');
   });
 
-  it('clears branch, committee, camp flags, and dismissal settings when saving an executive user', async () => {
+  it('clears branch, committee, camp flags, and dismissal settings when saving an executive or admin user', async () => {
     const { updateUser } = await import('./users.service');
 
-    mockSelect.mockResolvedValueOnce({
-      data: [{ id: 'exec-1' }],
-      error: null,
-    });
+    mockSelect
+      .mockResolvedValueOnce({
+        data: [{ id: 'exec-1' }],
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: [{ id: 'admin-1' }],
+        error: null,
+      });
 
     await expect(
       updateUser({
@@ -252,8 +257,25 @@ describe('users.service schema-cache fallback', () => {
       })
     ).resolves.toBeUndefined();
 
-    expect(mockUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({
+    await expect(
+      updateUser({
+        ...basePayload,
+        userId: 'admin-1',
+        email: 'admin2@rtc.org',
+        role: 'admin',
+        previousRole: 'admin',
+        branchId: 'b1',
+        committeeId: 'c2',
+        level: 'under_follow_up',
+        attendedMiniCamp: true,
+        attendedCamp: true,
+        isAshbal: true,
+        autoDismissalEnabled: true,
+      })
+    ).resolves.toBeUndefined();
+
+    for (const call of mockUpdate.mock.calls) {
+      expect(call[0]).toMatchObject({
         branch_id: null,
         committee_id: null,
         attended_mini_camp: null,
@@ -261,7 +283,7 @@ describe('users.service schema-cache fallback', () => {
         is_ashbal: false,
         auto_dismissal_enabled: false,
         is_active: true,
-      })
-    );
+      });
+    }
   });
 });

@@ -22,7 +22,7 @@ import {
   getAssignableRoles,
   getRoleLabel,
 } from '@/utils/roles';
-import { EXECUTIVE_EMAIL_TAG } from '@/utils/branchEmail';
+import { CENTRAL_EMAIL_TAG, isBranchlessRole, usesCentralEmailTag } from '@/utils/branchEmail';
 import { BranchEmailInput } from './BranchEmailInput';
 
 export interface UserAccountForm {
@@ -89,7 +89,8 @@ function UserDatePicker({ label, value, isRTL, onChange }: UserDatePickerProps) 
 export function UserAccountDialogContent({ mode, isRTL, primaryRole, canViewAllBranches, canChangePassword = true, form, committees, branches, avatarPreview, avatarInput, cropPanel, submitting, showPassword, onFormChange, onShowPasswordChange, onSubmit, onCancel }: UserAccountDialogContentProps) {
   const add = mode === 'add';
   const label = (ar: string, en: string) => isRTL ? ar : en;
-  const isExecutive = form.role === 'executive';
+  const isCentralNoBranch = isBranchlessRole(form.role);
+  const usesCentralTag = usesCentralEmailTag(form.role);
   const assignableRoles = getAssignableRoles(primaryRole);
   const roleSelectOptions = assignableRoles.includes(form.role)
     ? assignableRoles
@@ -100,13 +101,13 @@ export function UserAccountDialogContent({ mode, isRTL, primaryRole, canViewAllB
   const selectedBranch = branches.find((b) => b.id === form.branchId)
     ?? branches.find((b) => b.is_default)
     ?? branches[0];
-  const resolvedEmailTag = isExecutive ? EXECUTIVE_EMAIL_TAG : selectedBranch?.email_tag;
+  const resolvedEmailTag = usesCentralTag ? CENTRAL_EMAIL_TAG : selectedBranch?.email_tag;
   const branchCommittees = selectedBranch?.id
     ? committees.filter((committee) => !committee.branch_id || committee.branch_id === selectedBranch.id)
     : committees;
 
   const handleRoleChange = (nextRole: UserRole) => {
-    if (nextRole === 'executive') {
+    if (isBranchlessRole(nextRole)) {
       onFormChange({
         role: nextRole,
         branchId: '',
@@ -121,7 +122,8 @@ export function UserAccountDialogContent({ mode, isRTL, primaryRole, canViewAllB
     }
     onFormChange({
       role: nextRole,
-      ...(form.role === 'executive' && !form.branchId && selectedBranch?.id
+      ...(nextRole === 'branch_admin' ? { autoDismissalEnabled: false } : {}),
+      ...(isBranchlessRole(form.role) && !form.branchId && selectedBranch?.id
         ? { branchId: selectedBranch.id }
         : {}),
     });
@@ -138,11 +140,13 @@ export function UserAccountDialogContent({ mode, isRTL, primaryRole, canViewAllB
           {add ? label('إضافة مستخدم', 'Add User') : label('تعديل المستخدم', 'Edit User')}
         </DialogTitle>
         <DialogDescription>
-          {isExecutive
-            ? label('حساب مركزي للمدير الفني لمتابعة وتصدير بيانات كل الفروع (عرض فقط)', 'Central Technical Director account across all branches (read-only)')
-            : add
-              ? label('أدخل تفاصيل الحساب لإنشاء متطوع جديد', 'Enter account details to create a new volunteer')
-              : label('تعديل بيانات الحساب للمتطوع', 'Update volunteer account information')}
+          {form.role === 'admin'
+            ? label('حساب أدمن عام مركزي لإدارة جميع الفروع والنظام', 'Central Global Admin account across all branches')
+            : form.role === 'executive'
+              ? label('حساب مركزي للمدير الفني لمتابعة وتصدير بيانات كل الفروع (عرض فقط)', 'Central Technical Director account across all branches (read-only)')
+              : add
+                ? label('أدخل تفاصيل الحساب لإنشاء مستخدم جديد', 'Enter account details to create a new account')
+                : label('تعديل بيانات الحساب للمستخدم', 'Update account information')}
         </DialogDescription>
       </DialogHeader>
 
@@ -159,7 +163,7 @@ export function UserAccountDialogContent({ mode, isRTL, primaryRole, canViewAllB
             </div>
           </div>
 
-          <div className={cn('grid grid-cols-1 gap-4', !isExecutive && 'sm:grid-cols-2')}>
+          <div className={cn('grid grid-cols-1 gap-4', !isCentralNoBranch && 'sm:grid-cols-2')}>
             <div className="grid gap-2">
               <Label>{label('الدور', 'Role')}</Label>
               <Select value={form.role} onValueChange={(role) => handleRoleChange(role as UserRole)} disabled={!isRoleEditable}>
@@ -172,7 +176,7 @@ export function UserAccountDialogContent({ mode, isRTL, primaryRole, canViewAllB
               </Select>
             </div>
 
-            {!isExecutive && (
+            {!isCentralNoBranch && (
               <div className="grid gap-2">
                 <Label>{label('الدرجة', 'Level')}</Label>
                 <Select value={form.level} onValueChange={(level) => onFormChange({ level })} disabled={!canManageLevel(primaryRole)}>
@@ -187,11 +191,25 @@ export function UserAccountDialogContent({ mode, isRTL, primaryRole, canViewAllB
             )}
           </div>
 
-          {isExecutive && (
+          {isCentralNoBranch && (
             <div className="rounded-xl border border-indigo-500/25 bg-indigo-500/5 px-4 py-3 text-xs sm:text-sm text-indigo-950 dark:text-indigo-200 leading-relaxed">
+              {form.role === 'admin'
+                ? label(
+                    `حساب الأدمن العام مركزي لكل الفروع بنطاق @${CENTRAL_EMAIL_TAG} — غير مرتبط بفرع أو لجنة، ولا تنطبق عليه الدرجة التطوعية أو حضور الكامب أو الرفد.`,
+                    `Global Admin is a central cross-branch account (@${CENTRAL_EMAIL_TAG}) — no branch, committee, volunteer level, camp attendance, or dismissal applies.`,
+                  )
+                : label(
+                    `حساب المدير الفني مركزي لكل الفروع بنطاق @${CENTRAL_EMAIL_TAG} — غير مرتبط بفرع أو لجنة، ولا تنطبق عليه الدرجة التطوعية أو حضور الكامب أو الرفد.`,
+                    `Technical Director is a central cross-branch account (@${CENTRAL_EMAIL_TAG}) — no branch, committee, volunteer level, camp attendance, or dismissal applies.`,
+                  )}
+            </div>
+          )}
+
+          {form.role === 'branch_admin' && (
+            <div className="rounded-xl border border-blue-500/25 bg-blue-500/5 px-4 py-3 text-xs sm:text-sm text-blue-950 dark:text-blue-200 leading-relaxed">
               {label(
-                `حساب المدير الفني مركزي لكل الفروع بنطاق @${EXECUTIVE_EMAIL_TAG} — غير مرتبط بفرع أو لجنة، ولا تنطبق عليه الدرجة التطوعية أو حضور الكامب أو الرفد.`,
-                `Technical Director is a central cross-branch account (@${EXECUTIVE_EMAIL_TAG}) — no branch, committee, volunteer level, camp attendance, or dismissal applies.`,
+                `حساب أدمن الفرع يستخدم الوسم @${CENTRAL_EMAIL_TAG} مع ربطه بالفرع المختار بالأسفل.`,
+                `Branch Admin uses the @${CENTRAL_EMAIL_TAG} email tag while remaining scoped to the selected branch below.`,
               )}
             </div>
           )}
@@ -271,7 +289,7 @@ export function UserAccountDialogContent({ mode, isRTL, primaryRole, canViewAllB
             </div>
           ) : null}
 
-          {!isExecutive && (
+          {!isCentralNoBranch && (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="grid gap-2">
@@ -322,7 +340,7 @@ export function UserAccountDialogContent({ mode, isRTL, primaryRole, canViewAllB
             <UserDatePicker label={label('تاريخ الميلاد', 'Date of Birth')} value={form.birthDate} isRTL={isRTL} onChange={(birthDate) => onFormChange({ birthDate })} />
           </div>
 
-          {!isExecutive && (
+          {!isCentralNoBranch && (
             <>
               <div className="flex items-center justify-between rounded-lg border p-3">
                 <Label>{label('من الأشبال؟', 'Is Ashbal?')}</Label>

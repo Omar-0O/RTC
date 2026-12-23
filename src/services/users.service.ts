@@ -10,6 +10,7 @@ import type { UserRole } from '@/types';
 import type { Branch } from '@/contexts/BranchContext';
 import type { Database } from '@/integrations/supabase/types';
 import { getPrimaryRole } from '@/utils/roles';
+import { isBranchlessRole } from '@/utils/branchEmail';
 import { getSafeImageExtension, isSafeImageFile } from '@/utils/safeImages';
 import { compressImage } from '@/utils/imageCompression';
 
@@ -368,7 +369,7 @@ export async function getUsersForExport({
 // ─── Mutations ──────────────────────────────────────────────────────
 
 export async function createUser(payload: CreateUserPayload): Promise<{ userId: string }> {
-  const isExecutive = payload.role === 'executive';
+  const isBranchless = isBranchlessRole(payload.role);
   const { data, error } = await supabase.functions.invoke<CreateUserResponse>('create-user', {
     body: {
       email: payload.email,
@@ -376,15 +377,15 @@ export async function createUser(payload: CreateUserPayload): Promise<{ userId: 
       fullName: payload.fullName,
       fullNameAr: payload.fullNameAr,
       role: payload.role,
-      committeeId: isExecutive ? null : payload.committeeId,
+      committeeId: isBranchless ? null : payload.committeeId,
       phone: payload.phone,
-      level: isExecutive ? 'responsible' : payload.level,
+      level: isBranchless ? 'responsible' : payload.level,
       joinDate: payload.joinDate,
-      branchId: isExecutive ? null : payload.branchId,
+      branchId: isBranchless ? null : payload.branchId,
       birthDate: payload.birthDate,
-      attendedMiniCamp: isExecutive ? false : payload.attendedMiniCamp,
-      attendedCamp: isExecutive ? false : payload.attendedCamp,
-      isAshbal: isExecutive ? false : payload.isAshbal,
+      attendedMiniCamp: isBranchless ? false : payload.attendedMiniCamp,
+      attendedCamp: isBranchless ? false : payload.attendedCamp,
+      isAshbal: isBranchless ? false : payload.isAshbal,
     },
   });
 
@@ -393,14 +394,14 @@ export async function createUser(payload: CreateUserPayload): Promise<{ userId: 
 
   const userId = data.user.id;
 
-  if (!isExecutive && payload.branchId) {
+  if (!isBranchless && payload.branchId) {
     await supabase
       .from('profiles')
       .update({ branch_id: payload.branchId })
       .eq('id', userId);
   }
 
-  if ((isExecutive || payload.autoDismissalEnabled === false) && autoDismissalColumnsSupported) {
+  if ((isBranchless || payload.role === 'branch_admin' || payload.autoDismissalEnabled === false) && autoDismissalColumnsSupported) {
     const { error: autoDismissError } = await supabase
       .from('profiles')
       .update({ auto_dismissal_enabled: false })
@@ -435,24 +436,24 @@ async function persistUserRole(userId: string, role: string): Promise<void> {
 }
 
 export async function updateUser(payload: UpdateUserPayload): Promise<void> {
-  const isExecutive = payload.role === 'executive';
+  const isBranchless = isBranchlessRole(payload.role);
   const baseUpdates: ProfileUpdate = {
     full_name: payload.fullName,
     full_name_ar: payload.fullNameAr || null,
     email: payload.email,
     phone: payload.phone || null,
-    committee_id: isExecutive ? null : (payload.committeeId || null),
-    branch_id: isExecutive ? null : (payload.branchId || null),
-    level: (isExecutive ? 'responsible' : payload.level) as ProfileRow['level'],
-    attended_mini_camp: isExecutive ? null : (payload.level === 'under_follow_up' ? payload.attendedMiniCamp : null),
-    attended_camp: isExecutive ? null : (payload.level === 'project_responsible' ? payload.attendedCamp : null),
-    is_ashbal: isExecutive ? false : payload.isAshbal,
+    committee_id: isBranchless ? null : (payload.committeeId || null),
+    branch_id: isBranchless ? null : (payload.branchId || null),
+    level: (isBranchless ? 'responsible' : payload.level) as ProfileRow['level'],
+    attended_mini_camp: isBranchless ? null : (payload.level === 'under_follow_up' ? payload.attendedMiniCamp : null),
+    attended_camp: isBranchless ? null : (payload.level === 'project_responsible' ? payload.attendedCamp : null),
+    is_ashbal: isBranchless ? false : payload.isAshbal,
     join_date: payload.joinDate,
     birth_date: payload.birthDate || null,
-    ...(isExecutive ? { is_active: true } : {}),
+    ...(isBranchless ? { is_active: true } : {}),
   };
 
-  const effectiveAutoDismissal = isExecutive || payload.isAshbal ? false : payload.autoDismissalEnabled;
+  const effectiveAutoDismissal = isBranchless || payload.isAshbal ? false : payload.autoDismissalEnabled;
 
   let { data: profileData, error: profileError } = await supabase
     .from('profiles')

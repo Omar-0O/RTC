@@ -94,7 +94,7 @@ import { UserFilters } from '@/components/admin/UserFilters';
 import { AvatarCropPanel } from '@/components/admin/AvatarCropPanel';
 import { UserAccountDialogContent, type UserAccountForm } from '@/components/admin/UserAccountDialogContent';
 import { ALL_FEATURES, getRoleDefaultFeatures } from '@/utils/userFeatures';
-import { BranchEmailError, EXECUTIVE_EMAIL_TAG, buildBranchEmail } from '@/utils/branchEmail';
+import { BranchEmailError, CENTRAL_EMAIL_TAG, buildBranchEmail, isBranchlessRole, usesCentralEmailTag } from '@/utils/branchEmail';
 import { canResetTargetUserPassword } from '@/utils/roles';
 import { deduplicateCommitteesByName } from '@/services/committees.service';
 
@@ -199,7 +199,7 @@ export default function UserManagement() {
   // caching, deduplication, loading states, and re-fetching automatically.
 
   const handleToggleActive = async (user: UserWithDetails) => {
-    if (user.role === 'executive') return;
+    if (isBranchlessRole(user.role)) return;
     const newStatus = !user.is_active;
     try {
       await toggleActiveMutation.mutateAsync({ userId: user.id, isActive: newStatus });
@@ -362,17 +362,18 @@ export default function UserManagement() {
       toast.error(isRTL ? "يجب أن تتكون كلمة المرور من 6 أحرف على الأقل" : "Password must be at least 6 characters");
       return;
     }
-    const isExecutive = formRole === 'executive';
-    const targetBranchId = isExecutive ? null : (formBranchId || defaultFormBranchId);
+    const isBranchless = isBranchlessRole(formRole);
+    const useCentralTag = usesCentralEmailTag(formRole);
+    const targetBranchId = isBranchless ? null : (formBranchId || defaultFormBranchId);
     const targetBranch = targetBranchId ? branches.find((b) => b.id === targetBranchId) : undefined;
-    const targetEmailTag = isExecutive ? EXECUTIVE_EMAIL_TAG : targetBranch?.email_tag;
+    const targetEmailTag = useCentralTag ? CENTRAL_EMAIL_TAG : targetBranch?.email_tag;
     let finalEmail: string;
     try {
       finalEmail = buildBranchEmail(formEmail, targetEmailTag);
     } catch (err) {
       const msg = err instanceof BranchEmailError
         ? (isRTL
-          ? (isExecutive ? `اسم البريد الإلكتروني غير صالح أو لا يطابق الوسم @${EXECUTIVE_EMAIL_TAG}` : 'اسم البريد الإلكتروني غير صالح أو لا يطابق وسم الفرع')
+          ? (useCentralTag ? `اسم البريد الإلكتروني غير صالح أو لا يطابق الوسم @${CENTRAL_EMAIL_TAG}` : 'اسم البريد الإلكتروني غير صالح أو لا يطابق وسم الفرع')
           : err.message)
         : (isRTL ? 'بريد إلكتروني غير صالح' : 'Invalid email');
       toast.error(msg);
@@ -382,13 +383,13 @@ export default function UserManagement() {
     try {
       await createUserMutation.mutateAsync({
         email: finalEmail, password: formPassword, fullName: formName.trim(), fullNameAr: formNameAr.trim(), role: formRole,
-        committeeId: isExecutive ? null : (formCommitteeId || null), phone: formPhone.trim() || null,
-        level: isExecutive ? 'responsible' : formLevel, joinDate: formJoinDate,
+        committeeId: isBranchless ? null : (formCommitteeId || null), phone: formPhone.trim() || null,
+        level: isBranchless ? 'responsible' : formLevel, joinDate: formJoinDate,
         branchId: targetBranchId, birthDate: formBirthDate || null,
-        attendedMiniCamp: isExecutive ? false : formAttendedMiniCamp,
-        attendedCamp: isExecutive ? false : formAttendedCamp,
-        isAshbal: isExecutive ? false : formIsAshbal,
-        autoDismissalEnabled: isExecutive ? false : formAutoDismissalEnabled,
+        attendedMiniCamp: isBranchless ? false : formAttendedMiniCamp,
+        attendedCamp: isBranchless ? false : formAttendedCamp,
+        isAshbal: isBranchless ? false : formIsAshbal,
+        autoDismissalEnabled: isBranchless || formRole === 'branch_admin' ? false : formAutoDismissalEnabled,
         avatarFile: formAvatarFile,
       });
       toast.success(language === "ar" ? "تم إضافة المستخدم بنجاح" : "User added successfully");
@@ -411,13 +412,13 @@ export default function UserManagement() {
     setFormPhone(user.phone || '');
     setFormRole(user.role);
     setFormLevel(user.level || 'under_follow_up');
-    const isExecutive = user.role === 'executive';
-    setFormCommitteeId(isExecutive ? '' : (user.committee_id || ''));
-    setFormBranchId(isExecutive ? '' : (user.branch_id || activeBranch?.id || ''));
-    setFormAttendedMiniCamp(isExecutive ? false : (user.attended_mini_camp || false));
-    setFormAttendedCamp(isExecutive ? false : (user.attended_camp || false));
-    setFormIsAshbal(isExecutive ? false : (user.is_ashbal || false));
-    setFormAutoDismissalEnabled(isExecutive ? false : (user.auto_dismissal_enabled !== false));
+    const isBranchless = isBranchlessRole(user.role);
+    setFormCommitteeId(isBranchless ? '' : (user.committee_id || ''));
+    setFormBranchId(isBranchless ? '' : (user.branch_id || activeBranch?.id || ''));
+    setFormAttendedMiniCamp(isBranchless ? false : (user.attended_mini_camp || false));
+    setFormAttendedCamp(isBranchless ? false : (user.attended_camp || false));
+    setFormIsAshbal(isBranchless ? false : (user.is_ashbal || false));
+    setFormAutoDismissalEnabled(isBranchless ? false : (user.auto_dismissal_enabled !== false));
     setFormJoinDate(user.join_date ? format(new Date(user.join_date), 'yyyy-MM-dd') : format(new Date(), 'yyyy-MM-dd'));
     setFormBirthDate(user.birth_date || '');
     setIsCropping(false);
@@ -444,17 +445,17 @@ export default function UserManagement() {
       toast.error(isRTL ? "يجب أن تتكون كلمة المرور من 6 أحرف على الأقل" : "Password must be at least 6 characters");
       return;
     }
-    const isExecutive = formRole === 'executive';
+    const isBranchless = isBranchlessRole(formRole);
     setIsSubmitting(true);
     try {
       await updateUserMutation.mutateAsync({
         userId: selectedUser.id, fullName: formName.trim(), fullNameAr: formNameAr.trim() || null, email: formEmail.trim(),
-        phone: formPhone.trim() || null, committeeId: isExecutive ? null : (formCommitteeId || null),
-        branchId: isExecutive ? null : (formBranchId || null), level: isExecutive ? 'responsible' : formLevel,
-        attendedMiniCamp: isExecutive ? false : formAttendedMiniCamp,
-        attendedCamp: isExecutive ? false : formAttendedCamp,
-        isAshbal: isExecutive ? false : formIsAshbal,
-        autoDismissalEnabled: isExecutive ? false : formAutoDismissalEnabled, joinDate: formJoinDate,
+        phone: formPhone.trim() || null, committeeId: isBranchless ? null : (formCommitteeId || null),
+        branchId: isBranchless ? null : (formBranchId || null), level: isBranchless ? 'responsible' : formLevel,
+        attendedMiniCamp: isBranchless ? false : formAttendedMiniCamp,
+        attendedCamp: isBranchless ? false : formAttendedCamp,
+        isAshbal: isBranchless ? false : formIsAshbal,
+        autoDismissalEnabled: isBranchless ? false : formAutoDismissalEnabled, joinDate: formJoinDate,
         birthDate: formBirthDate || null, role: formRole, previousRole: selectedUser.role,
         password: canChangeSelectedUserPassword && formPassword ? formPassword : undefined,
         avatarFile: formAvatarFile,
