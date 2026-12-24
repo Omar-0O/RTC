@@ -313,6 +313,7 @@ export function ScheduleMonthCaravansDialog({
                                   <SelectItem value="unset">{isRTL ? 'غير محدد بعد' : 'Not set yet'}</SelectItem>
                                   <SelectItem value="food_distribution">{isRTL ? 'إطعام' : 'Food Distribution'}</SelectItem>
                                   <SelectItem value="charity_market">{isRTL ? 'سوق خيري' : 'Charity Market'}</SelectItem>
+                                  <SelectItem value="food_and_charity_market">{isRTL ? 'إطعام وسوق خيري' : 'Food & Charity Market'}</SelectItem>
                                   <SelectItem value="eid_carnival">{isRTL ? 'كرنفال العيد' : 'Eid Carnival'}</SelectItem>
                                   <SelectItem value="other">{isRTL ? 'أخرى' : 'Other'}</SelectItem>
                                 </SelectContent>

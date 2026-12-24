@@ -93,25 +93,25 @@ export function ExecutiveTrendsSection({
   ];
 
   return (
-    <Card className="border-border/60 shadow-none">
-      <CardHeader className="pb-4 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <CardTitle className="text-lg font-semibold flex items-center gap-2.5">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+    <Card className="border-border/60 shadow-none rounded-2xl">
+      <CardHeader className="p-4 sm:p-6 pb-4 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
+          <div className="space-y-1 min-w-0">
+            <CardTitle className="text-base sm:text-lg font-semibold flex items-center gap-2.5 [text-wrap:balance]">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary shrink-0">
                 <TrendingUp className="h-4 w-4" aria-hidden="true" />
               </span>
               <span>{ar('تطور الأداء شهر بشهر', 'Month-by-Month Trends')}</span>
             </CardTitle>
             <CardDescription className="text-xs sm:text-sm">
               {ar(
-                'عرض هادئ لتطور الأرقام شهرياً عبر المحاور المختلفة ومقارنة الفروع',
+                'تطور الأرقام شهرياً عبر المحاور المختلفة ومقارنة الفروع',
                 'Monthly progression across operational pillars and branches',
               )}
             </CardDescription>
           </div>
 
-          <div className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-muted/40 p-1 border border-border/50">
+          <div className="grid grid-cols-2 sm:inline-flex sm:flex-wrap items-center gap-1 rounded-xl bg-muted/40 p-1 border border-border/50 w-full lg:w-auto">
             {viewOptions.map((opt) => (
               <Button
                 key={opt.id}
@@ -120,7 +120,7 @@ export function ExecutiveTrendsSection({
                 variant={effectiveView === opt.id ? 'default' : 'ghost'}
                 onClick={() => setView(opt.id)}
                 className={cn(
-                  'h-8 rounded-lg px-3 text-xs font-medium',
+                  'min-h-10 sm:min-h-8 sm:h-8 rounded-lg px-2.5 sm:px-3 text-xs font-medium',
                   effectiveView !== opt.id && 'text-muted-foreground hover:text-foreground',
                 )}
               >
@@ -131,7 +131,7 @@ export function ExecutiveTrendsSection({
         </div>
 
         {effectiveView === 'branch_compare' && canCompareBranches && (
-          <div className="flex items-center gap-2.5 pt-1">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-1">
             <span className="text-xs text-muted-foreground">
               {ar('المؤشر المعروض:', 'Metric:')}
             </span>
@@ -140,7 +140,7 @@ export function ExecutiveTrendsSection({
               onValueChange={(v) => setBranchMetric(v as BranchCompareMetric)}
               dir={isRTL ? 'rtl' : 'ltr'}
             >
-              <SelectTrigger className="w-[210px] h-8 text-xs bg-background">
+              <SelectTrigger className="w-full sm:w-[210px] min-h-11 sm:min-h-8 sm:h-8 text-xs bg-background rounded-xl">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -154,7 +154,7 @@ export function ExecutiveTrendsSection({
         )}
       </CardHeader>
 
-      <CardContent className="space-y-6">
+      <CardContent className="p-4 sm:p-6 pt-0 space-y-5 sm:space-y-6">
         {monthlyTrends.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-14 text-center">
             <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted/60 text-muted-foreground mb-3">
@@ -166,16 +166,16 @@ export function ExecutiveTrendsSection({
           </div>
         ) : (
           <>
-            <div className="rounded-xl border border-border/50 bg-muted/10 p-4">
-              <div className="h-[310px] w-full" dir="ltr">
+            <div className="rounded-xl border border-border/50 bg-muted/10 p-2.5 sm:p-4">
+              <div className="h-[240px] sm:h-[310px] w-full" dir="ltr">
                 <ResponsiveContainer width="100%" height="100%">
                   {effectiveView === 'courses' ? (
-                    <BarChart data={monthlyTrends} margin={{ top: 10, right: 16, left: 0, bottom: 8 }}>
+                    <BarChart data={monthlyTrends} margin={{ top: 8, right: 8, left: -12, bottom: 4 }}>
                       <CartesianGrid strokeDasharray="3 3" opacity={0.18} vertical={false} />
-                      <XAxis dataKey="monthKey" tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
-                      <YAxis tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
+                      <XAxis dataKey="monthKey" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
+                      <YAxis width={36} tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
                       <Tooltip />
-                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
+                      <Legend wrapperStyle={{ fontSize: 11, paddingTop: 6 }} />
                       <Bar
                         dataKey="courseBeneficiaries"
                         name={ar('مستفيدي الكورسات', 'Beneficiaries')}
@@ -202,12 +202,12 @@ export function ExecutiveTrendsSection({
                       />
                     </BarChart>
                   ) : effectiveView === 'quran' ? (
-                    <BarChart data={monthlyTrends} margin={{ top: 10, right: 16, left: 0, bottom: 8 }}>
+                    <BarChart data={monthlyTrends} margin={{ top: 8, right: 8, left: -12, bottom: 4 }}>
                       <CartesianGrid strokeDasharray="3 3" opacity={0.18} vertical={false} />
-                      <XAxis dataKey="monthKey" tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
-                      <YAxis tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
+                      <XAxis dataKey="monthKey" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
+                      <YAxis width={36} tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
                       <Tooltip />
-                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
+                      <Legend wrapperStyle={{ fontSize: 11, paddingTop: 6 }} />
                       <Bar
                         dataKey="quranAttendances"
                         name={ar('حضور حلقات القرآن', 'Quran Attendances')}
@@ -222,12 +222,12 @@ export function ExecutiveTrendsSection({
                       />
                     </BarChart>
                   ) : effectiveView === 'field' ? (
-                    <BarChart data={monthlyTrends} margin={{ top: 10, right: 16, left: 0, bottom: 8 }}>
+                    <BarChart data={monthlyTrends} margin={{ top: 8, right: 8, left: -12, bottom: 4 }}>
                       <CartesianGrid strokeDasharray="3 3" opacity={0.18} vertical={false} />
-                      <XAxis dataKey="monthKey" tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
-                      <YAxis tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
+                      <XAxis dataKey="monthKey" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
+                      <YAxis width={36} tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
                       <Tooltip />
-                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
+                      <Legend wrapperStyle={{ fontSize: 11, paddingTop: 6 }} />
                       <Bar
                         dataKey="caravanParticipants"
                         name={ar('مشاركو القوافل', 'Caravan Participants')}
@@ -254,12 +254,12 @@ export function ExecutiveTrendsSection({
                       />
                     </BarChart>
                   ) : (
-                    <LineChart data={branchCompareData} margin={{ top: 10, right: 16, left: 0, bottom: 8 }}>
+                    <LineChart data={branchCompareData} margin={{ top: 8, right: 8, left: -12, bottom: 4 }}>
                       <CartesianGrid strokeDasharray="3 3" opacity={0.18} vertical={false} />
-                      <XAxis dataKey="monthKey" tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
-                      <YAxis tick={{ fontSize: 11 }} axisLine={false} tickLine={false} />
+                      <XAxis dataKey="monthKey" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
+                      <YAxis width={36} tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
                       <Tooltip />
-                      <Legend wrapperStyle={{ fontSize: 12, paddingTop: 8 }} />
+                      <Legend wrapperStyle={{ fontSize: 11, paddingTop: 6 }} />
                       {branches.map((b, idx) => (
                         <Line
                           key={b.id}
@@ -278,12 +278,70 @@ export function ExecutiveTrendsSection({
               </div>
             </div>
 
-            {/* Clean Spaced Monthly Breakdown Table */}
+            {/* Monthly Breakdown: Mobile Cards + Desktop Table */}
             <div className="space-y-2.5">
               <h3 className="text-sm font-medium text-muted-foreground">
                 {ar('الأرقام التفصيلية لكل شهر', 'Monthly Breakdown')}
               </h3>
-              <div className="overflow-x-auto rounded-xl border border-border/60">
+
+              {/* Mobile Month Cards */}
+              <div className="space-y-2.5 md:hidden">
+                {monthlyTrends.map((m) => (
+                  <div
+                    key={m.monthKey}
+                    className="rounded-xl border border-border/60 bg-background p-3.5 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-border/50">
+                      <span className="font-mono text-xs font-semibold" dir="ltr">
+                        {m.monthKey}
+                      </span>
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        {ar(`${m.coursesCount} كورس • ${m.caravansCount} قافلة`, `${m.coursesCount} courses • ${m.caravansCount} caravans`)}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div className="rounded-lg bg-muted/25 px-2.5 py-2">
+                        <span className="text-muted-foreground block">{ar('الكورسات', 'Courses')}</span>
+                        <span className="font-semibold tabular-nums text-blue-600 dark:text-blue-400">
+                          {m.courseBeneficiaries} {ar('مستفيد', 'ben')}
+                        </span>
+                        <span className="text-[11px] text-muted-foreground block tabular-nums">
+                          {ar(`${m.completedLectures} تمت • ${m.cancelledLectures} ملغاة`, `${m.completedLectures} done • ${m.cancelledLectures} canc`)}
+                        </span>
+                      </div>
+                      <div className="rounded-lg bg-muted/25 px-2.5 py-2">
+                        <span className="text-muted-foreground block">{ar('حلقات القرآن', 'Quran')}</span>
+                        <span className="font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                          {m.quranSessions} {ar('جلسة', 'sess')}
+                        </span>
+                        <span className="text-[11px] text-muted-foreground block tabular-nums">
+                          {m.quranAttendances} {ar('حضور', 'att')}
+                        </span>
+                      </div>
+                      <div className="rounded-lg bg-muted/25 px-2.5 py-2">
+                        <span className="text-muted-foreground block">{ar('القوافل', 'Caravans')}</span>
+                        <span className="font-semibold tabular-nums">
+                          {m.caravansCount} ({m.caravanParticipants} {ar('مشارك', 'part')})
+                        </span>
+                      </div>
+                      <div className="rounded-lg bg-muted/25 px-2.5 py-2">
+                        <span className="text-muted-foreground block">{ar('الفعاليات', 'Events')}</span>
+                        <span className="font-semibold tabular-nums">
+                          {m.eventsCount} ({m.eventParticipants} {ar('مشارك', 'part')})
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table */}
+              <div
+                tabIndex={0}
+                role="region"
+                aria-label={ar('الأرقام التفصيلية لكل شهر', 'Monthly Breakdown')}
+                className="hidden md:block overflow-x-auto rounded-xl border border-border/60"
+              >
                 <Table>
                   <TableHeader className="bg-muted/30">
                     <TableRow className="hover:bg-transparent">

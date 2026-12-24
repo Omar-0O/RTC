@@ -109,17 +109,17 @@ export default function ExecutiveExports() {
   const BackIcon = isRTL ? ArrowRight : ArrowLeft;
 
   return (
-    <div className="max-w-7xl mx-auto space-y-7 pb-12" dir={isRTL ? 'rtl' : 'ltr'}>
+    <div className="max-w-7xl mx-auto space-y-5 sm:space-y-7 pb-12 min-w-0" dir={isRTL ? 'rtl' : 'ltr'}>
       {/* Calm Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div className="space-y-1.5">
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight flex items-center gap-2.5">
-            <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary shrink-0">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3.5">
+        <div className="space-y-1.5 min-w-0">
+          <h1 className="text-xl sm:text-3xl font-bold tracking-tight flex items-center gap-2.5 [text-wrap:balance]">
+            <span className="inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl bg-primary/10 text-primary shrink-0">
               <FileSpreadsheet className="h-5 w-5" aria-hidden="true" />
             </span>
-            <span>{ar('مركز استخراج الشيتات', 'Data Export Center')}</span>
+            <span>{ar('الشيتات', 'Sheets')}</span>
           </h1>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-xs sm:text-sm text-muted-foreground">
             {ar(
               `استخراج شيتات Excel منسّقة بالعربي لأي فرع أو لكل الفروع — النطاق الحالي: ${branchLabel}`,
               `Download styled Excel sheets for any branch or all branches — Scope: ${branchLabel}`,
@@ -127,21 +127,26 @@ export default function ExecutiveExports() {
           </p>
         </div>
 
-        <Button type="button" variant="outline" asChild className="gap-2 rounded-xl self-start md:self-auto">
+        <Button
+          type="button"
+          variant="outline"
+          asChild
+          className="gap-2 rounded-xl w-full sm:w-auto min-h-11 sm:min-h-10"
+        >
           <Link to="/executive">
             <BackIcon className="h-4 w-4" aria-hidden="true" />
-            <span>{ar('العودة للوحة المدير الفني', 'Back to Dashboard')}</span>
+            <span>{ar('العودة لملخص الفروع', 'Back to Overview')}</span>
           </Link>
         </Button>
       </div>
 
-      {/* Separated, Calm Filter Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/60 bg-muted/20 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <BranchFilterSelect className="w-full sm:w-[190px] bg-background" />
+      {/* Responsive Filter Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 rounded-2xl border border-border/60 bg-muted/20 p-3 sm:px-4">
+        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 w-full sm:w-auto">
+          <BranchFilterSelect className="w-full sm:w-[190px] bg-background min-h-11 sm:min-h-10" />
 
           <Select value={period} onValueChange={(v) => setPeriod(v as ExecutivePeriodFilter)} dir={isRTL ? 'rtl' : 'ltr'}>
-            <SelectTrigger className="w-full sm:w-[165px] bg-background">
+            <SelectTrigger className="w-full sm:w-[165px] bg-background min-h-11 sm:min-h-10 rounded-xl">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -158,7 +163,7 @@ export default function ExecutiveExports() {
               type="month"
               value={customMonth}
               onChange={(e) => setCustomMonth(e.target.value)}
-              className="w-full sm:w-[160px] bg-background"
+              className="w-full sm:w-[160px] bg-background min-h-11 sm:min-h-10 rounded-xl"
             />
           )}
 
@@ -168,7 +173,7 @@ export default function ExecutiveExports() {
               variant="ghost"
               size="sm"
               onClick={() => setActiveBranch(null)}
-              className="h-9 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+              className="min-h-10 sm:h-9 gap-1.5 text-xs text-muted-foreground hover:text-foreground justify-start sm:justify-center"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
               {ar('عرض كل الفروع', 'Show all branches')}
@@ -182,7 +187,7 @@ export default function ExecutiveExports() {
           size="sm"
           onClick={() => void loadData()}
           disabled={loading}
-          className="gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+          className="min-h-10 sm:min-h-9 gap-1.5 text-xs text-muted-foreground hover:text-foreground self-end sm:self-auto"
           aria-label={ar('تحديث البيانات', 'Refresh data')}
         >
           <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
@@ -198,8 +203,8 @@ export default function ExecutiveExports() {
         <>
           {/* Calm Hero Card: Comprehensive 6-Tab Workbook */}
           <Card className="border-primary/25 bg-primary/[0.03] shadow-none rounded-2xl">
-            <CardContent className="p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-              <div className="space-y-3">
+            <CardContent className="p-4 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-6">
+              <div className="space-y-3 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge className="bg-primary text-primary-foreground rounded-lg font-medium">
                     {ar('ملف شامل • 6 تابات', 'All-in-One • 6 Tabs')}
@@ -209,17 +214,17 @@ export default function ExecutiveExports() {
                   </Badge>
                 </div>
                 <div>
-                  <h2 className="text-xl font-bold tracking-tight">
+                  <h2 className="text-lg sm:text-xl font-bold tracking-tight [text-wrap:balance]">
                     {ar('التقرير الشامل للمدير الفني (Excel)', 'Comprehensive Technical Director Workbook')}
                   </h2>
-                  <p className="text-sm text-muted-foreground mt-1 max-w-2xl leading-relaxed">
+                  <p className="text-xs sm:text-sm text-muted-foreground mt-1 max-w-2xl leading-relaxed">
                     {ar(
-                      'ملف Excel واحد منسّق بالألوان والعربي RTL يضم مقارنة الفروع والتطور الشهري مع تفاصيل المحاور الخمسة (بدون مشاركات أو نقاط).',
-                      'One styled RTL Arabic Excel workbook covering branch comparison, monthly trends, and all five pillars (zero participations or points).',
+                      'ملف Excel واحد منسّق بالألوان والعربي RTL يضم مقارنة الفروع والتطور الشهري مع تفاصيل المحاور الخمسة.',
+                      'One styled RTL Arabic Excel workbook covering branch comparison, monthly trends, and all five pillars.',
                     )}
                   </p>
                 </div>
-                <div className="flex flex-wrap gap-1.5 pt-1">
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
                   {[
                     ar('مقارنة الفروع', 'Branches'),
                     ar('الكورسات والحضور', 'Courses'),
@@ -230,7 +235,7 @@ export default function ExecutiveExports() {
                   ].map((tabName) => (
                     <span
                       key={tabName}
-                      className="rounded-lg bg-background/80 border border-border/60 px-2.5 py-1 text-xs text-muted-foreground"
+                      className="rounded-lg bg-background/80 border border-border/60 px-2.5 py-1 text-[11px] sm:text-xs text-muted-foreground"
                     >
                       {tabName}
                     </span>
@@ -248,7 +253,7 @@ export default function ExecutiveExports() {
                     'Comprehensive report downloaded',
                   )
                 }
-                className="h-12 px-6 font-semibold rounded-xl shrink-0 gap-2"
+                className="w-full lg:w-auto h-12 px-6 font-semibold rounded-xl shrink-0 gap-2"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
                 <span>{ar('تحميل التقرير الشامل', 'Download Full Workbook')}</span>
@@ -262,7 +267,7 @@ export default function ExecutiveExports() {
               {ar('أو حمّل كل شيت بشكل منفصل', 'Or download individual sheets')}
             </h2>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5">
               {/* 1. Branches Comparison */}
               <Card className="border-border/60 shadow-none rounded-2xl flex flex-col justify-between">
                 <CardHeader className="pb-3 space-y-3">
@@ -294,7 +299,7 @@ export default function ExecutiveExports() {
                   <Button
                     type="button"
                     variant="outline"
-                    className="w-full gap-2 rounded-xl"
+                    className="w-full min-h-11 sm:min-h-10 gap-2 rounded-xl"
                     onClick={() =>
                       runExport(
                         () => exportBranchesComparisonSheet(exportOpts),
@@ -350,7 +355,7 @@ export default function ExecutiveExports() {
                   <Button
                     type="button"
                     variant="outline"
-                    className="w-full gap-2 rounded-xl"
+                    className="w-full min-h-11 sm:min-h-10 gap-2 rounded-xl"
                     onClick={() =>
                       runExport(
                         () => exportExecutiveCoursesSheet(exportOpts),
@@ -404,7 +409,7 @@ export default function ExecutiveExports() {
                   <Button
                     type="button"
                     variant="outline"
-                    className="w-full gap-2 rounded-xl"
+                    className="w-full min-h-11 sm:min-h-10 gap-2 rounded-xl"
                     onClick={() =>
                       runExport(
                         () => exportExecutiveQuranSheet(exportOpts),
@@ -440,12 +445,12 @@ export default function ExecutiveExports() {
                   </div>
                   <div>
                     <CardTitle className="text-base font-semibold">
-                      {ar('القوافل والمشاركون والوجبات', 'Caravans & Meals')}
+                      {ar('القوافل (إطعام وسوق خيري)', 'Caravans (Food & Charity Market)')}
                     </CardTitle>
                     <CardDescription className="text-xs mt-1 leading-relaxed">
                       {ar(
-                        'القوافل المكتملة والمجدولة وغير المسجلة والملغاة مع الوجبات والشنط.',
-                        'Completed, scheduled, unrecorded & cancelled caravans with meals & bags.',
+                        'كل القوافل حسب النوع (إطعام، سوق خيري، أخرى) مع المشاركين والوجبات والشنط.',
+                        'All caravans by type (food, charity market, other) with participants, meals & bags.',
                       )}
                     </CardDescription>
                   </div>
@@ -453,9 +458,9 @@ export default function ExecutiveExports() {
                 <CardContent className="space-y-4 pt-0">
                   <div className="rounded-xl bg-muted/30 px-3.5 py-2.5 grid grid-cols-2 gap-2 text-xs">
                     <div>
-                      <span className="text-muted-foreground block">{ar('مكتملة / مجدولة', 'Done / Sched')}</span>
+                      <span className="text-muted-foreground block">{ar('إطعام • سوق خيري', 'Food • Market')}</span>
                       <span className="font-semibold tabular-nums">
-                        {data.caravansKpis.completedCaravans} / {data.caravansKpis.upcomingCaravans}
+                        {data.caravansKpis.foodCaravans} • {data.caravansKpis.charityMarketCaravans}
                       </span>
                     </div>
                     <div>
@@ -466,7 +471,7 @@ export default function ExecutiveExports() {
                   <Button
                     type="button"
                     variant="outline"
-                    className="w-full gap-2 rounded-xl"
+                    className="w-full min-h-11 sm:min-h-10 gap-2 rounded-xl"
                     onClick={() =>
                       runExport(
                         () => exportExecutiveCaravansSheet(exportOpts),
@@ -512,7 +517,7 @@ export default function ExecutiveExports() {
                   <Button
                     type="button"
                     variant="outline"
-                    className="w-full gap-2 rounded-xl"
+                    className="w-full min-h-11 sm:min-h-10 gap-2 rounded-xl"
                     onClick={() =>
                       runExport(
                         () => exportExecutiveEventsSheet(exportOpts),
@@ -544,8 +549,8 @@ export default function ExecutiveExports() {
                     </CardTitle>
                     <CardDescription className="text-xs mt-1 leading-relaxed">
                       {ar(
-                        'توزيع المسؤولين ومشاريع المسؤولين لكل فرع (النشطين والمرفودين بدون نقاط أو مشاركات).',
-                        'Responsible & project responsible breakdown per branch (no points).',
+                        'توزيع المسؤولين ومشاريع المسؤولين لكل فرع.',
+                        'Responsible & project responsible breakdown per branch.',
                       )}
                     </CardDescription>
                   </div>
@@ -564,7 +569,7 @@ export default function ExecutiveExports() {
                   <Button
                     type="button"
                     variant="outline"
-                    className="w-full gap-2 rounded-xl"
+                    className="w-full min-h-11 sm:min-h-10 gap-2 rounded-xl"
                     onClick={() =>
                       runExport(
                         () => exportExecutiveVolunteersSheet(exportOpts),

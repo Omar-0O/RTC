@@ -8,7 +8,6 @@ import {
   Bus,
   Calendar,
   Download,
-  Eye,
   FileSpreadsheet,
   GraduationCap,
   Loader2,
@@ -78,7 +77,7 @@ export default function ExecutiveDashboard() {
   const ar = useCallback((arabic: string, english: string) => (isRTL ? arabic : english), [isRTL]);
   const numLocale = language === 'ar' ? 'ar-EG' : 'en-US';
 
-  // Guard: Technical Director (executive) and Admin may view this dashboard
+  // Guard: Technical Director (executive) and Admin may view this page
   useEffect(() => {
     if (primaryRole !== 'executive' && primaryRole !== 'admin') {
       navigate('/dashboard', { replace: true });
@@ -106,8 +105,8 @@ export default function ExecutiveDashboard() {
       const raw = await fetchExecutiveRawDataset(branches, activeBranch?.id ?? null);
       setDataset(raw);
     } catch (error) {
-      console.error('Error loading Technical Director dashboard:', error);
-      toast.error(ar('فشل تحميل بيانات لوحة المدير الفني', 'Failed to load Technical Director data'));
+      console.error('Error loading Technical Director data:', error);
+      toast.error(ar('فشل تحميل بيانات الفروع', 'Failed to load branch data'));
     } finally {
       setLoading(false);
     }
@@ -309,6 +308,8 @@ export default function ExecutiveDashboard() {
         return ar('إطعام', 'Food Distribution');
       case 'charity_market':
         return ar('سوق خيري', 'Charity Market');
+      case 'food_and_charity_market':
+        return ar('إطعام وسوق خيري', 'Food & Charity Market');
       case 'eid_carnival':
         return ar('كرنفال العيد', 'Eid Carnival');
       case 'other':
@@ -318,29 +319,30 @@ export default function ExecutiveDashboard() {
     }
   };
 
+  const buildCaravanSubtitle = (kpis: typeof data extends null ? never : NonNullable<typeof data>['caravansKpis']) => {
+    const parts: string[] = [];
+    if (kpis.foodCaravans > 0) parts.push(ar(`${kpis.foodCaravans} إطعام`, `${kpis.foodCaravans} food`));
+    if (kpis.charityMarketCaravans > 0) parts.push(ar(`${kpis.charityMarketCaravans} سوق خيري`, `${kpis.charityMarketCaravans} market`));
+    if (kpis.combinedCaravans > 0) parts.push(ar(`${kpis.combinedCaravans} إطعام وسوق خيري`, `${kpis.combinedCaravans} food & market`));
+    if (kpis.otherCaravans > 0) parts.push(ar(`${kpis.otherCaravans} أخرى`, `${kpis.otherCaravans} other`));
+    if (parts.length === 0) return ar(`${kpis.totalParticipants} مشارك`, `${kpis.totalParticipants} participants`);
+    return `${parts.join(' • ')}`;
+  };
+
   return (
-    <div className="max-w-7xl mx-auto space-y-7 pb-12" dir={isRTL ? 'rtl' : 'ltr'}>
-      {/* Calm Header Section */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-              {ar('لوحة المدير الفني', 'Technical Director')}
-            </h1>
-            <Badge variant="secondary" className="gap-1.5 font-normal text-xs px-2.5 py-0.5">
-              <Eye className="h-3 w-3 text-muted-foreground" aria-hidden="true" />
-              {ar('متابعة وتصدير • عرض فقط', 'Read-Only Analytics')}
-            </Badge>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            {ar(
-              `ملخص هادئ لأداء الفروع في الكورسات والقرآن والقوافل والفعاليات والمسؤولين — النطاق: ${branchLabel}`,
-              `Cross-branch performance overview for courses, Quran circles, caravans, events, and leadership — Scope: ${branchLabel}`,
-            )}
+    <div className="max-w-7xl mx-auto space-y-5 sm:space-y-6 pb-12 min-w-0" dir={isRTL ? 'rtl' : 'ltr'}>
+      {/* Clean Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3.5">
+        <div className="space-y-1 min-w-0">
+          <h1 className="text-xl sm:text-3xl font-bold tracking-tight [text-wrap:balance]">
+            {ar('ملخص الفروع', 'Branches Overview')}
+          </h1>
+          <p className="text-xs sm:text-sm text-muted-foreground">
+            {ar(`النطاق الحالي: ${branchLabel}`, `Current scope: ${branchLabel}`)}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full md:w-auto">
           <Button
             type="button"
             disabled={loading || !exportOpts}
@@ -352,32 +354,37 @@ export default function ExecutiveDashboard() {
                 'Comprehensive 6-sheet Excel report downloaded',
               )
             }
-            className="gap-2 rounded-xl"
+            className="gap-1.5 sm:gap-2 rounded-xl min-h-11 sm:min-h-10 px-3 sm:px-4 text-xs sm:text-sm"
           >
-            <Download className="h-4 w-4" aria-hidden="true" />
-            <span>{ar('تقرير شامل Excel', 'Full Excel Report')}</span>
+            <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="truncate">{ar('تقرير شامل Excel', 'Full Excel Report')}</span>
           </Button>
 
-          <Button type="button" variant="outline" asChild className="gap-2 rounded-xl">
+          <Button
+            type="button"
+            variant="outline"
+            asChild
+            className="gap-1.5 sm:gap-2 rounded-xl min-h-11 sm:min-h-10 px-3 sm:px-4 text-xs sm:text-sm"
+          >
             <Link to="/executive/exports">
-              <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
-              <span>{ar('مركز الشيتات', 'Export Center')}</span>
+              <FileSpreadsheet className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="truncate">{ar('الشيتات', 'Sheets')}</span>
             </Link>
           </Button>
         </div>
       </div>
 
-      {/* Separated, Calm Filter Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/60 bg-muted/20 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <BranchFilterSelect className="w-full sm:w-[190px] bg-background" />
+      {/* Responsive Filter Bar */}
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 rounded-2xl border border-border/60 bg-muted/20 p-3 sm:px-4">
+        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 w-full sm:w-auto">
+          <BranchFilterSelect className="w-full sm:w-[190px] bg-background min-h-11 sm:min-h-10" />
 
           <Select
             value={period}
             onValueChange={(v) => setPeriod(v as ExecutivePeriodFilter)}
             dir={isRTL ? 'rtl' : 'ltr'}
           >
-            <SelectTrigger className="w-full sm:w-[165px] bg-background">
+            <SelectTrigger className="w-full sm:w-[165px] bg-background min-h-11 sm:min-h-10 rounded-xl">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -394,7 +401,7 @@ export default function ExecutiveDashboard() {
               type="month"
               value={customMonth}
               onChange={(e) => setCustomMonth(e.target.value)}
-              className="w-full sm:w-[160px] bg-background"
+              className="w-full sm:w-[160px] bg-background min-h-11 sm:min-h-10 rounded-xl"
             />
           )}
 
@@ -404,7 +411,7 @@ export default function ExecutiveDashboard() {
               variant="ghost"
               size="sm"
               onClick={() => setActiveBranch(null)}
-              className="h-9 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+              className="min-h-10 sm:h-9 gap-1.5 text-xs text-muted-foreground hover:text-foreground justify-start sm:justify-center"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
               {ar('عرض كل الفروع', 'Show all branches')}
@@ -418,7 +425,7 @@ export default function ExecutiveDashboard() {
           size="sm"
           onClick={() => void loadData()}
           disabled={loading}
-          className="gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+          className="min-h-10 sm:min-h-9 gap-1.5 text-xs text-muted-foreground hover:text-foreground self-end sm:self-auto"
           aria-label={ar('تحديث البيانات', 'Refresh data')}
         >
           <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
@@ -467,480 +474,348 @@ export default function ExecutiveDashboard() {
             </div>
           )}
 
-          {/* Balanced, Breathable 5-Pillar Overview (3 + 2 Grid) */}
-          <div className="space-y-4">
-            {/* Row 1: Operational Core (Courses, Quran, Caravans) */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {/* 1. Courses */}
-              <Card
-                role="button"
-                tabIndex={0}
-                onClick={() => setActiveTab('courses')}
-                onKeyDown={(e) => e.key === 'Enter' && setActiveTab('courses')}
-                className={cn(
-                  'border-border/60 shadow-none transition-all cursor-pointer hover:border-blue-500/40 hover:bg-muted/15',
-                  activeTab === 'courses' && 'border-blue-500/50 ring-1 ring-blue-500/20',
-                )}
-              >
-                <CardHeader className="pb-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <CardDescription className="text-xs font-medium">
-                        {ar('الكورسات', 'Courses')}
-                      </CardDescription>
-                      <CardTitle className="text-3xl font-bold tabular-nums mt-1">
-                        {data.coursesKpis.totalCourses.toLocaleString(numLocale)}
-                      </CardTitle>
-                    </div>
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 shrink-0">
-                      <GraduationCap className="h-5 w-5" aria-hidden="true" />
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent className="pt-0">
-                  <div className="grid grid-cols-2 gap-2 rounded-xl bg-muted/30 p-3 text-xs">
-                    <div>
-                      <span className="text-muted-foreground block">{ar('كمّل / مكمّلش', 'Done / Inc')}</span>
-                      <span className="font-semibold tabular-nums text-foreground">
-                        <span className="text-emerald-600 dark:text-emerald-400">{data.coursesKpis.completedCourses}</span>
-                        {' / '}
-                        <span>{data.coursesKpis.incompleteCourses}</span>
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground block">{ar('المستفيدون', 'Beneficiaries')}</span>
-                      <span className="font-semibold tabular-nums text-foreground">
-                        {data.coursesKpis.totalRegistered.toLocaleString(numLocale)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground block">{ar('نسبة الحضور', 'Attendance')}</span>
-                      <span className="font-semibold tabular-nums text-blue-600 dark:text-blue-400">
-                        {data.coursesKpis.beneficiaryAttendanceRate}%
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground block">{ar('إلغاء المحاضرات', 'Cancelled Lec')}</span>
-                      <span className="font-semibold tabular-nums text-rose-600 dark:text-rose-400">
-                        {data.coursesKpis.cancelledLectures} ({data.coursesKpis.lectureCancellationRate}%)
-                      </span>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
+          {/* Clean, Instant-Read 5 Quick Summary Cards (Compact 2-Col Mobile Grid) */}
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3.5">
+            <Card
+              role="button"
+              tabIndex={0}
+              onClick={() => setActiveTab('courses')}
+              onKeyDown={(e) => e.key === 'Enter' && setActiveTab('courses')}
+              className={cn(
+                'border-border/60 shadow-none transition-all cursor-pointer hover:border-blue-500/40 hover:bg-muted/15 rounded-2xl',
+                activeTab === 'courses' && 'border-blue-500/50 bg-blue-500/[0.03]',
+              )}
+            >
+              <CardContent className="p-3 sm:p-4 space-y-2">
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">{ar('الكورسات', 'Courses')}</span>
+                  <span className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 shrink-0">
+                    <GraduationCap className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                </div>
+                <div className="text-xl sm:text-2xl font-bold tabular-nums">
+                  {data.coursesKpis.totalCourses.toLocaleString(numLocale)}
+                </div>
+                <p className="text-[11px] sm:text-xs text-muted-foreground leading-relaxed">
+                  {ar(
+                    `${data.coursesKpis.completedCourses} كمّل • ${data.coursesKpis.incompleteCourses} مكمّلش • حضور ${data.coursesKpis.beneficiaryAttendanceRate}%`,
+                    `${data.coursesKpis.completedCourses} done • ${data.coursesKpis.incompleteCourses} inc • ${data.coursesKpis.beneficiaryAttendanceRate}% att`,
+                  )}
+                </p>
+              </CardContent>
+            </Card>
 
-              {/* 2. Quran Circles */}
-              <Card
-                role="button"
-                tabIndex={0}
-                onClick={() => setActiveTab('quran')}
-                onKeyDown={(e) => e.key === 'Enter' && setActiveTab('quran')}
-                className={cn(
-                  'border-border/60 shadow-none transition-all cursor-pointer hover:border-emerald-500/40 hover:bg-muted/15',
-                  activeTab === 'quran' && 'border-emerald-500/50 ring-1 ring-emerald-500/20',
-                )}
-              >
-                <CardHeader className="pb-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <CardDescription className="text-xs font-medium">
-                        {ar('حلقات القرآن', 'Quran Circles')}
-                      </CardDescription>
-                      <CardTitle className="text-3xl font-bold tabular-nums mt-1">
-                        {data.quranKpis.totalCircles.toLocaleString(numLocale)}
-                      </CardTitle>
-                    </div>
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0">
-                      <BookOpen className="h-5 w-5" aria-hidden="true" />
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent className="pt-0">
-                  <div className="grid grid-cols-2 gap-2 rounded-xl bg-muted/30 p-3 text-xs">
-                    <div>
-                      <span className="text-muted-foreground block">{ar('الحلقات النشطة', 'Active')}</span>
-                      <span className="font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
-                        {data.quranKpis.activeCircles}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground block">{ar('المحفظون', 'Teachers')}</span>
-                      <span className="font-semibold tabular-nums text-foreground">
-                        {data.quranKpis.teachersCount}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground block">{ar('المستفيدون', 'Enrolled')}</span>
-                      <span className="font-semibold tabular-nums text-foreground">
-                        {data.quranKpis.totalEnrolled.toLocaleString(numLocale)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground block">{ar('الجلسات • الحضور', 'Sessions • Att')}</span>
-                      <span className="font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
-                        {data.quranKpis.totalSessions} • {data.quranKpis.overallAttendanceRate}%
-                      </span>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
+            <Card
+              role="button"
+              tabIndex={0}
+              onClick={() => setActiveTab('quran')}
+              onKeyDown={(e) => e.key === 'Enter' && setActiveTab('quran')}
+              className={cn(
+                'border-border/60 shadow-none transition-all cursor-pointer hover:border-emerald-500/40 hover:bg-muted/15 rounded-2xl',
+                activeTab === 'quran' && 'border-emerald-500/50 bg-emerald-500/[0.03]',
+              )}
+            >
+              <CardContent className="p-3 sm:p-4 space-y-2">
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">{ar('حلقات القرآن', 'Quran Circles')}</span>
+                  <span className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0">
+                    <BookOpen className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                </div>
+                <div className="text-xl sm:text-2xl font-bold tabular-nums">
+                  {data.quranKpis.totalCircles.toLocaleString(numLocale)}
+                </div>
+                <p className="text-[11px] sm:text-xs text-muted-foreground leading-relaxed">
+                  {ar(
+                    `${data.quranKpis.totalEnrolled} مستفيد • حضور ${data.quranKpis.overallAttendanceRate}%`,
+                    `${data.quranKpis.totalEnrolled} enrolled • ${data.quranKpis.overallAttendanceRate}% att`,
+                  )}
+                </p>
+              </CardContent>
+            </Card>
 
-              {/* 3. Caravans */}
-              <Card
-                role="button"
-                tabIndex={0}
-                onClick={() => setActiveTab('caravans')}
-                onKeyDown={(e) => e.key === 'Enter' && setActiveTab('caravans')}
-                className={cn(
-                  'border-border/60 shadow-none transition-all cursor-pointer hover:border-amber-500/40 hover:bg-muted/15',
-                  activeTab === 'caravans' && 'border-amber-500/50 ring-1 ring-amber-500/20',
-                )}
-              >
-                <CardHeader className="pb-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <CardDescription className="text-xs font-medium">
-                        {ar('القوافل المكتملة', 'Completed Caravans')}
-                      </CardDescription>
-                      <CardTitle className="text-3xl font-bold tabular-nums mt-1">
-                        {data.caravansKpis.completedCaravans.toLocaleString(numLocale)}
-                        <span className="text-sm font-normal text-muted-foreground ms-1.5">
-                          / {data.caravansKpis.totalCaravans}
-                        </span>
-                      </CardTitle>
-                    </div>
-                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 shrink-0">
-                      <Bus className="h-5 w-5" aria-hidden="true" />
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent className="pt-0">
-                  <div className="grid grid-cols-2 gap-2 rounded-xl bg-muted/30 p-3 text-xs">
-                    <div>
-                      <span className="text-muted-foreground block">{ar('مجدولة / ملغاة', 'Upcoming / Canc')}</span>
-                      <span className="font-semibold tabular-nums text-foreground">
-                        {data.caravansKpis.upcomingCaravans} / {data.caravansKpis.cancelledCaravans}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground block">{ar('لم تُسجّل', 'Unrecorded')}</span>
-                      <span
-                        className={cn(
-                          'font-semibold tabular-nums',
-                          data.caravansKpis.unrecordedCaravans > 0
-                            ? 'text-amber-700 dark:text-amber-300'
-                            : 'text-emerald-600 dark:text-emerald-400',
-                        )}
-                      >
-                        {data.caravansKpis.unrecordedCaravans}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground block">{ar('المشاركون', 'Participants')}</span>
-                      <span className="font-semibold tabular-nums text-foreground">
-                        {data.caravansKpis.totalParticipants.toLocaleString(numLocale)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground block">{ar('الوجبات الفعلية', 'Actual Meals')}</span>
-                      <span className="font-semibold tabular-nums text-foreground">
-                        {data.caravansKpis.totalActualMeals.toLocaleString(numLocale)}
-                      </span>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
+            <Card
+              role="button"
+              tabIndex={0}
+              onClick={() => setActiveTab('caravans')}
+              onKeyDown={(e) => e.key === 'Enter' && setActiveTab('caravans')}
+              className={cn(
+                'border-border/60 shadow-none transition-all cursor-pointer hover:border-amber-500/40 hover:bg-muted/15 rounded-2xl',
+                activeTab === 'caravans' && 'border-amber-500/50 bg-amber-500/[0.03]',
+              )}
+            >
+              <CardContent className="p-3 sm:p-4 space-y-2">
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">{ar('القوافل', 'Caravans')}</span>
+                  <span className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 shrink-0">
+                    <Bus className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                </div>
+                <div className="text-xl sm:text-2xl font-bold tabular-nums">
+                  {data.caravansKpis.totalCaravans.toLocaleString(numLocale)}
+                </div>
+                <p className="text-[11px] sm:text-xs text-muted-foreground leading-relaxed">
+                  {buildCaravanSubtitle(data.caravansKpis)}
+                </p>
+              </CardContent>
+            </Card>
 
-            {/* Row 2: Events & Branch Leadership Levels */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* 4. Events */}
-              <Card
-                role="button"
-                tabIndex={0}
-                onClick={() => setActiveTab('events')}
-                onKeyDown={(e) => e.key === 'Enter' && setActiveTab('events')}
-                className={cn(
-                  'border-border/60 shadow-none transition-all cursor-pointer hover:border-purple-500/40 hover:bg-muted/15',
-                  activeTab === 'events' && 'border-purple-500/50 ring-1 ring-purple-500/20',
-                )}
-              >
-                <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="flex items-center gap-3.5">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 shrink-0">
-                      <Calendar className="h-5 w-5" aria-hidden="true" />
-                    </div>
-                    <div>
-                      <p className="text-xs font-medium text-muted-foreground">{ar('الفعاليات (الإيفينتات)', 'Events')}</p>
-                      <p className="text-2xl font-bold tabular-nums mt-0.5">
-                        {data.eventsKpis.totalEvents.toLocaleString(numLocale)}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-3 gap-3 rounded-xl bg-muted/30 px-4 py-2.5 text-center text-xs">
-                    <div>
-                      <span className="text-muted-foreground block">{ar('متطوعون', 'Vol')}</span>
-                      <span className="font-semibold tabular-nums">{data.eventsKpis.totalVolunteers}</span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground block">{ar('ضيوف', 'Guests')}</span>
-                      <span className="font-semibold tabular-nums">{data.eventsKpis.totalGuests}</span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground block">{ar('مستفيدون', 'Ben')}</span>
-                      <span className="font-semibold tabular-nums">{data.eventsKpis.totalBeneficiaries}</span>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
+            <Card
+              role="button"
+              tabIndex={0}
+              onClick={() => setActiveTab('events')}
+              onKeyDown={(e) => e.key === 'Enter' && setActiveTab('events')}
+              className={cn(
+                'border-border/60 shadow-none transition-all cursor-pointer hover:border-purple-500/40 hover:bg-muted/15 rounded-2xl',
+                activeTab === 'events' && 'border-purple-500/50 bg-purple-500/[0.03]',
+              )}
+            >
+              <CardContent className="p-3 sm:p-4 space-y-2">
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">{ar('الفعاليات', 'Events')}</span>
+                  <span className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400 shrink-0">
+                    <Calendar className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                </div>
+                <div className="text-xl sm:text-2xl font-bold tabular-nums">
+                  {data.eventsKpis.totalEvents.toLocaleString(numLocale)}
+                </div>
+                <p className="text-[11px] sm:text-xs text-muted-foreground leading-relaxed">
+                  {ar(
+                    `${data.eventsKpis.totalParticipants} مشارك ومستفيد`,
+                    `${data.eventsKpis.totalParticipants} participants`,
+                  )}
+                </p>
+              </CardContent>
+            </Card>
 
-              {/* 5. Branch Leadership Levels */}
-              <Card
-                role="button"
-                tabIndex={0}
-                onClick={() => setActiveTab('volunteers')}
-                onKeyDown={(e) => e.key === 'Enter' && setActiveTab('volunteers')}
-                className={cn(
-                  'border-border/60 shadow-none transition-all cursor-pointer hover:border-indigo-500/40 hover:bg-muted/15',
-                  activeTab === 'volunteers' && 'border-indigo-500/50 ring-1 ring-indigo-500/20',
-                )}
-              >
-                <CardContent className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="flex items-center gap-3.5">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 shrink-0">
-                      <Users className="h-5 w-5" aria-hidden="true" />
-                    </div>
-                    <div>
-                      <p className="text-xs font-medium text-muted-foreground">
-                        {ar('المسؤولون والمشاريع', 'Branch Leadership')}
-                      </p>
-                      <p className="text-2xl font-bold tabular-nums mt-0.5">
-                        {data.volunteersKpis.totalVolunteers.toLocaleString(numLocale)}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-4 rounded-xl bg-muted/30 px-5 py-2.5 text-center text-xs">
-                    <div>
-                      <span className="text-muted-foreground block">{ar('مسؤول', 'Responsible')}</span>
-                      <span className="font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
-                        {data.volunteersKpis.responsibleCount}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-muted-foreground block">{ar('مشروع مسؤول', 'Project Resp')}</span>
-                      <span className="font-semibold tabular-nums text-blue-600 dark:text-blue-400">
-                        {data.volunteersKpis.projectResponsibleCount}
-                      </span>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
+            <Card
+              role="button"
+              tabIndex={0}
+              onClick={() => setActiveTab('volunteers')}
+              onKeyDown={(e) => e.key === 'Enter' && setActiveTab('volunteers')}
+              className={cn(
+                'col-span-2 lg:col-span-1 border-border/60 shadow-none transition-all cursor-pointer hover:border-indigo-500/40 hover:bg-muted/15 rounded-2xl',
+                activeTab === 'volunteers' && 'border-indigo-500/50 bg-indigo-500/[0.03]',
+              )}
+            >
+              <CardContent className="p-3 sm:p-4 space-y-2">
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-xs font-medium text-muted-foreground">{ar('المسؤولون والمشاريع', 'Leadership')}</span>
+                  <span className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 shrink-0">
+                    <Users className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                </div>
+                <div className="text-xl sm:text-2xl font-bold tabular-nums">
+                  {data.volunteersKpis.totalVolunteers.toLocaleString(numLocale)}
+                </div>
+                <p className="text-[11px] sm:text-xs text-muted-foreground leading-relaxed">
+                  {ar(
+                    `${data.volunteersKpis.responsibleCount} مسؤول • ${data.volunteersKpis.projectResponsibleCount} مشروع`,
+                    `${data.volunteersKpis.responsibleCount} resp • ${data.volunteersKpis.projectResponsibleCount} proj`,
+                  )}
+                </p>
+              </CardContent>
+            </Card>
           </div>
 
-          {/* Unified, Focused Single-Level Workspace Tabs */}
+          {/* Single-Row Horizontally Scrollable Navigation Tabs */}
           <Tabs
             value={activeTab}
             onValueChange={(v) => setActiveTab(v as WorkspaceTab)}
-            className="space-y-5"
+            className="space-y-4 sm:space-y-5"
           >
-            <TabsList className="w-full justify-start overflow-x-auto h-auto flex-nowrap sm:flex-wrap gap-1 rounded-2xl bg-muted/35 p-1.5 border border-border/50">
-              <TabsTrigger value="branches" className="rounded-xl gap-1.5 px-3.5 py-2 text-xs sm:text-sm">
+            <TabsList className="w-full justify-start overflow-x-auto h-auto flex-nowrap snap-x snap-proximity gap-1 rounded-2xl bg-muted/35 p-1.5 border border-border/50">
+              <TabsTrigger value="branches" className="shrink-0 whitespace-nowrap snap-start rounded-xl gap-1.5 px-3.5 min-h-10 sm:min-h-9 text-xs sm:text-sm data-[state=active]:border data-[state=active]:border-border/70">
                 <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                {ar('مقارنة الفروع', 'Branches')}
+                {ar('الفروع', 'Branches')}
               </TabsTrigger>
-              <TabsTrigger value="trends" className="rounded-xl gap-1.5 px-3.5 py-2 text-xs sm:text-sm">
+              <TabsTrigger value="trends" className="shrink-0 whitespace-nowrap snap-start rounded-xl gap-1.5 px-3.5 min-h-10 sm:min-h-9 text-xs sm:text-sm data-[state=active]:border data-[state=active]:border-border/70">
                 <TrendingUp className="h-4 w-4 shrink-0" aria-hidden="true" />
                 {ar('التطور الشهري', 'Monthly Trends')}
               </TabsTrigger>
-              <TabsTrigger value="courses" className="rounded-xl gap-1.5 px-3.5 py-2 text-xs sm:text-sm">
+              <TabsTrigger value="courses" className="shrink-0 whitespace-nowrap snap-start rounded-xl gap-1.5 px-3.5 min-h-10 sm:min-h-9 text-xs sm:text-sm data-[state=active]:border data-[state=active]:border-border/70">
                 <GraduationCap className="h-4 w-4 shrink-0" aria-hidden="true" />
                 {ar('الكورسات', 'Courses')}
                 <span className="text-[11px] opacity-70 tabular-nums">({data.courses.length})</span>
               </TabsTrigger>
-              <TabsTrigger value="quran" className="rounded-xl gap-1.5 px-3.5 py-2 text-xs sm:text-sm">
+              <TabsTrigger value="quran" className="shrink-0 whitespace-nowrap snap-start rounded-xl gap-1.5 px-3.5 min-h-10 sm:min-h-9 text-xs sm:text-sm data-[state=active]:border data-[state=active]:border-border/70">
                 <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
                 {ar('القرآن', 'Quran')}
                 <span className="text-[11px] opacity-70 tabular-nums">({data.quranCircles.length})</span>
               </TabsTrigger>
-              <TabsTrigger value="caravans" className="rounded-xl gap-1.5 px-3.5 py-2 text-xs sm:text-sm">
+              <TabsTrigger value="caravans" className="shrink-0 whitespace-nowrap snap-start rounded-xl gap-1.5 px-3.5 min-h-10 sm:min-h-9 text-xs sm:text-sm data-[state=active]:border data-[state=active]:border-border/70">
                 <Bus className="h-4 w-4 shrink-0" aria-hidden="true" />
                 {ar('القوافل', 'Caravans')}
                 <span className="text-[11px] opacity-70 tabular-nums">({data.caravans.length})</span>
               </TabsTrigger>
-              <TabsTrigger value="events" className="rounded-xl gap-1.5 px-3.5 py-2 text-xs sm:text-sm">
+              <TabsTrigger value="events" className="shrink-0 whitespace-nowrap snap-start rounded-xl gap-1.5 px-3.5 min-h-10 sm:min-h-9 text-xs sm:text-sm data-[state=active]:border data-[state=active]:border-border/70">
                 <Calendar className="h-4 w-4 shrink-0" aria-hidden="true" />
                 {ar('الفعاليات', 'Events')}
                 <span className="text-[11px] opacity-70 tabular-nums">({data.events.length})</span>
               </TabsTrigger>
-              <TabsTrigger value="volunteers" className="rounded-xl gap-1.5 px-3.5 py-2 text-xs sm:text-sm">
+              <TabsTrigger value="volunteers" className="shrink-0 whitespace-nowrap snap-start rounded-xl gap-1.5 px-3.5 min-h-10 sm:min-h-9 text-xs sm:text-sm data-[state=active]:border data-[state=active]:border-border/70">
                 <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
                 {ar('المسؤولون والمشاريع', 'Leadership')}
                 <span className="text-[11px] opacity-70 tabular-nums">({data.volunteers.length})</span>
               </TabsTrigger>
             </TabsList>
 
-            {/* View 1: Branches Comparison Matrix */}
-            <TabsContent value="branches">
-              <Card className="border-border/60 shadow-none">
-                <CardHeader className="pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <CardTitle className="text-lg font-semibold">
-                      {ar('مقارنة أداء الفروع', 'Branches Comparison')}
-                    </CardTitle>
-                    <CardDescription className="text-xs sm:text-sm mt-0.5">
-                      {ar(
-                        'اضغط على أي فرع لتصفية اللوحة كلها على بياناته',
-                        'Click any branch row to scope the entire dashboard to that branch',
-                      )}
-                    </CardDescription>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      runExport(
-                        () => exportBranchesComparisonSheet(exportOpts),
-                        'تم تحميل شيت مقارنة الفروع',
-                        'Branches summary downloaded',
-                      )
-                    }
-                    className="gap-1.5 rounded-xl shrink-0"
-                  >
-                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                    {ar('تصدير المقارنة', 'Export Comparison')}
-                  </Button>
-                </CardHeader>
-                <CardContent className="p-0">
-                  <div className="overflow-x-auto border-t border-border/50">
-                    <Table>
-                      <TableHeader className="bg-muted/30">
-                        <TableRow className="hover:bg-transparent">
-                          <TableHead className="py-3.5">{ar('الفرع', 'Branch')}</TableHead>
-                          <TableHead className="text-center py-3.5">{ar('الكورسات (كمّل/مكمّلش)', 'Courses')}</TableHead>
-                          <TableHead className="text-center py-3.5">{ar('المستفيدون • حضور %', 'Ben • Att %')}</TableHead>
-                          <TableHead className="text-center py-3.5">{ar('إلغاء محاضرات %', 'Cancel %')}</TableHead>
-                          <TableHead className="text-center py-3.5">{ar('حلقات القرآن', 'Quran')}</TableHead>
-                          <TableHead className="text-center py-3.5">{ar('حضور القرآن %', 'Quran Att')}</TableHead>
-                          <TableHead className="text-center py-3.5">{ar('القوافل', 'Caravans')}</TableHead>
-                          <TableHead className="text-center py-3.5">{ar('لم تُسجّل', 'Unrec')}</TableHead>
-                          <TableHead className="text-center py-3.5">{ar('الفعاليات', 'Events')}</TableHead>
-                          <TableHead className="text-center py-3.5">{ar('مسؤول / مشروع', 'Resp / Proj')}</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {data.branchSummaries.map((bs) => {
-                          const branchObj = branches.find((b) => b.id === bs.branchId);
-                          const isSelected = activeBranch?.id === bs.branchId;
-                          return (
-                            <TableRow
-                              key={bs.branchId}
-                              onClick={() => branchObj && setActiveBranch(isSelected ? null : branchObj)}
-                              className={cn(
-                                'cursor-pointer transition-colors hover:bg-muted/40',
-                                isSelected && 'bg-primary/[0.04]',
-                              )}
-                            >
-                              <TableCell className="py-3.5 font-semibold whitespace-nowrap">
-                                {isRTL ? bs.branchNameAr || bs.branchName : bs.branchName || bs.branchNameAr}
-                              </TableCell>
-                              <TableCell className="py-3.5 text-center whitespace-nowrap tabular-nums">
-                                <span className="font-semibold">{bs.courses.totalCourses}</span>
-                                <span className="text-xs text-muted-foreground ms-1.5">
-                                  ({bs.courses.completedCourses}/{bs.courses.incompleteCourses})
-                                </span>
-                              </TableCell>
-                              <TableCell className="py-3.5 text-center whitespace-nowrap tabular-nums">
-                                <span className="font-medium text-blue-600 dark:text-blue-400">
-                                  {bs.courses.totalRegistered}
-                                </span>
-                                <span className="text-xs text-muted-foreground ms-1.5">
-                                  • {bs.courses.beneficiaryAttendanceRate}%
-                                </span>
-                              </TableCell>
-                              <TableCell className="py-3.5 text-center whitespace-nowrap tabular-nums text-xs">
-                                <span className={cn(bs.courses.lectureCancellationRate > 15 && 'text-rose-600 font-semibold')}>
-                                  {bs.courses.lectureCancellationRate}%
-                                </span>
-                                <span className="text-muted-foreground ms-1">({bs.courses.cancelledLectures})</span>
-                              </TableCell>
-                              <TableCell className="py-3.5 text-center whitespace-nowrap tabular-nums">
-                                <span className="font-medium">{bs.quran.totalCircles}</span>
-                                <span className="text-xs text-muted-foreground ms-1">
-                                  ({bs.quran.totalEnrolled})
-                                </span>
-                              </TableCell>
-                              <TableCell className="py-3.5 text-center tabular-nums font-medium text-emerald-600 dark:text-emerald-400">
-                                {bs.quran.overallAttendanceRate}%
-                              </TableCell>
-                              <TableCell className="py-3.5 text-center whitespace-nowrap tabular-nums">
-                                <span className="font-medium">{bs.caravans.completedCaravans}</span>
-                                <span className="text-xs text-muted-foreground ms-1">/{bs.caravans.totalCaravans}</span>
-                              </TableCell>
-                              <TableCell className="py-3.5 text-center tabular-nums">
-                                {bs.caravans.unrecordedCaravans > 0 ? (
-                                  <Badge variant="outline" className="bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/35">
-                                    {bs.caravans.unrecordedCaravans}
-                                  </Badge>
-                                ) : (
-                                  <span className="text-xs text-muted-foreground">0</span>
-                                )}
-                              </TableCell>
-                              <TableCell className="py-3.5 text-center whitespace-nowrap tabular-nums">
-                                <span className="font-medium">{bs.events.totalEvents}</span>
-                                <span className="text-xs text-muted-foreground ms-1">({bs.events.totalParticipants})</span>
-                              </TableCell>
-                              <TableCell className="py-3.5 text-center whitespace-nowrap tabular-nums">
-                                <span className="font-medium text-emerald-600 dark:text-emerald-400">
-                                  {bs.volunteers.responsibleCount}
-                                </span>
-                                <span className="text-muted-foreground mx-1">/</span>
-                                <span className="font-medium text-blue-600 dark:text-blue-400">
-                                  {bs.volunteers.projectResponsibleCount}
-                                </span>
-                              </TableCell>
-                            </TableRow>
-                          );
-                        })}
+            {/* View 1: Easy-to-Read Side-by-Side Branch Cards */}
+            <TabsContent value="branches" className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <p className="text-sm text-muted-foreground">
+                  {ar('مقارنة مبسطة لأرقام كل فرع على حدة', 'Side-by-side summary of each branch')}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    runExport(
+                      () => exportBranchesComparisonSheet(exportOpts),
+                      'تم تحميل شيت مقارنة الفروع',
+                      'Branches summary downloaded',
+                    )
+                  }
+                  className="gap-1.5 rounded-xl self-start sm:self-auto"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  {ar('تصدير مقارنة الفروع', 'Export Branches')}
+                </Button>
+              </div>
 
-                        {data.branchSummaries.length > 1 && (
-                          <TableRow className="bg-muted/35 font-semibold border-t-2 hover:bg-muted/35">
-                            <TableCell className="py-3.5">{ar('الإجمالي الكلي', 'Grand Total')}</TableCell>
-                            <TableCell className="py-3.5 text-center tabular-nums">
-                              {data.coursesKpis.totalCourses} ({data.coursesKpis.completedCourses}/{data.coursesKpis.incompleteCourses})
-                            </TableCell>
-                            <TableCell className="py-3.5 text-center tabular-nums">
-                              {data.coursesKpis.totalRegistered} • {data.coursesKpis.beneficiaryAttendanceRate}%
-                            </TableCell>
-                            <TableCell className="py-3.5 text-center tabular-nums text-xs">
-                              {data.coursesKpis.lectureCancellationRate}% ({data.coursesKpis.cancelledLectures})
-                            </TableCell>
-                            <TableCell className="py-3.5 text-center tabular-nums">
-                              {data.quranKpis.totalCircles} ({data.quranKpis.totalEnrolled})
-                            </TableCell>
-                            <TableCell className="py-3.5 text-center tabular-nums">
-                              {data.quranKpis.overallAttendanceRate}%
-                            </TableCell>
-                            <TableCell className="py-3.5 text-center tabular-nums">
-                              {data.caravansKpis.completedCaravans}/{data.caravansKpis.totalCaravans}
-                            </TableCell>
-                            <TableCell className="py-3.5 text-center tabular-nums">
-                              {data.caravansKpis.unrecordedCaravans}
-                            </TableCell>
-                            <TableCell className="py-3.5 text-center tabular-nums">
-                              {data.eventsKpis.totalEvents} ({data.eventsKpis.totalParticipants})
-                            </TableCell>
-                            <TableCell className="py-3.5 text-center tabular-nums">
-                              {data.volunteersKpis.responsibleCount} / {data.volunteersKpis.projectResponsibleCount}
-                            </TableCell>
-                          </TableRow>
+              <div className={cn(
+                'grid grid-cols-1 gap-4',
+                data.branchSummaries.length === 2 ? 'lg:grid-cols-2' : data.branchSummaries.length >= 3 ? 'lg:grid-cols-3' : '',
+              )}>
+                {data.branchSummaries.map((bs) => {
+                  const branchObj = branches.find((b) => b.id === bs.branchId);
+                  const isSelected = activeBranch?.id === bs.branchId;
+                  const bName = isRTL ? bs.branchNameAr || bs.branchName : bs.branchName || bs.branchNameAr;
+                  return (
+                    <Card
+                      key={bs.branchId}
+                      className={cn(
+                        'border-border/60 shadow-none rounded-2xl flex flex-col justify-between transition-colors',
+                        isSelected && 'border-primary/50 bg-primary/[0.02]',
+                      )}
+                    >
+                      <CardHeader className="pb-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <CardTitle className="text-lg font-bold flex items-center gap-2">
+                            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                              <Building2 className="h-4 w-4" aria-hidden="true" />
+                            </span>
+                            {bName}
+                          </CardTitle>
+                          {bs.caravans.unrecordedCaravans > 0 && (
+                            <Badge variant="outline" className="bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/35 gap-1 text-xs">
+                              <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                              {bs.caravans.unrecordedCaravans} {ar('قافلة لم تُسجّل', 'unrecorded')}
+                            </Badge>
+                          )}
+                        </div>
+                      </CardHeader>
+
+                      <CardContent className="space-y-3 pt-0">
+                        {/* Courses Row */}
+                        <div className="rounded-xl bg-muted/25 px-3.5 py-2.5 space-y-1">
+                          <div className="flex items-center justify-between text-sm">
+                            <span className="font-medium flex items-center gap-1.5">
+                              <GraduationCap className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                              {ar('الكورسات', 'Courses')}
+                            </span>
+                            <span className="font-bold tabular-nums">{bs.courses.totalCourses}</span>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            {ar(
+                              `كمّل ${bs.courses.completedCourses} • مكمّلش ${bs.courses.incompleteCourses} • ${bs.courses.totalRegistered} مستفيد • حضور ${bs.courses.beneficiaryAttendanceRate}% • إلغاء ${bs.courses.lectureCancellationRate}%`,
+                              `${bs.courses.completedCourses} done • ${bs.courses.incompleteCourses} inc • ${bs.courses.totalRegistered} ben • ${bs.courses.beneficiaryAttendanceRate}% att`,
+                            )}
+                          </p>
+                        </div>
+
+                        {/* Quran Row */}
+                        <div className="rounded-xl bg-muted/25 px-3.5 py-2.5 space-y-1">
+                          <div className="flex items-center justify-between text-sm">
+                            <span className="font-medium flex items-center gap-1.5">
+                              <BookOpen className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                              {ar('حلقات القرآن', 'Quran Circles')}
+                            </span>
+                            <span className="font-bold tabular-nums">{bs.quran.totalCircles}</span>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            {ar(
+                              `${bs.quran.totalEnrolled} مستفيد • ${bs.quran.totalSessions} جلسة • حضور ${bs.quran.overallAttendanceRate}%`,
+                              `${bs.quran.totalEnrolled} enrolled • ${bs.quran.totalSessions} sessions • ${bs.quran.overallAttendanceRate}% att`,
+                            )}
+                          </p>
+                        </div>
+
+                        {/* Caravans Row */}
+                        <div className="rounded-xl bg-muted/25 px-3.5 py-2.5 space-y-1">
+                          <div className="flex items-center justify-between text-sm">
+                            <span className="font-medium flex items-center gap-1.5">
+                              <Bus className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                              {ar('القوافل', 'Caravans')}
+                            </span>
+                            <span className="font-bold tabular-nums">{bs.caravans.totalCaravans}</span>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            {bs.caravans.totalCaravans === 0
+                              ? ar('لا توجد قوافل مسجلة', 'No caravans recorded')
+                              : `${buildCaravanSubtitle(bs.caravans)} • ${bs.caravans.totalParticipants} ${ar('مشارك', 'participants')}`}
+                          </p>
+                        </div>
+
+                        {/* Events Row */}
+                        <div className="rounded-xl bg-muted/25 px-3.5 py-2.5 flex items-center justify-between text-sm">
+                          <span className="font-medium flex items-center gap-1.5">
+                            <Calendar className="h-4 w-4 text-purple-600 dark:text-purple-400" aria-hidden="true" />
+                            {ar('الفعاليات', 'Events')}
+                          </span>
+                          <span className="text-xs text-muted-foreground tabular-nums">
+                            <strong className="text-sm text-foreground">{bs.events.totalEvents}</strong>
+                            {bs.events.totalParticipants > 0 && ` (${bs.events.totalParticipants} ${ar('مشارك', 'part')})`}
+                          </span>
+                        </div>
+
+                        {/* Leadership Row */}
+                        <div className="rounded-xl bg-muted/25 px-3.5 py-2.5 space-y-1">
+                          <div className="flex items-center justify-between text-sm">
+                            <span className="font-medium flex items-center gap-1.5">
+                              <Users className="h-4 w-4 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                              {ar('المسؤولون والمشاريع', 'Leadership')}
+                            </span>
+                            <span className="font-bold tabular-nums">{bs.volunteers.totalVolunteers}</span>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            {ar(
+                              `${bs.volunteers.responsibleCount} مسؤول • ${bs.volunteers.projectResponsibleCount} مشروع مسؤول`,
+                              `${bs.volunteers.responsibleCount} responsible • ${bs.volunteers.projectResponsibleCount} project resp`,
+                            )}
+                          </p>
+                        </div>
+
+                        {branchObj && (
+                          <Button
+                            type="button"
+                            variant={isSelected ? 'default' : 'outline'}
+                            size="sm"
+                            onClick={() => setActiveBranch(isSelected ? null : branchObj)}
+                            className="w-full min-h-11 sm:min-h-9 rounded-xl mt-1"
+                          >
+                            {isSelected
+                              ? ar('عرض كل الفروع', 'Show All Branches')
+                              : ar(`التركيز على فرع ${bName}`, `Focus on ${bName}`)}
+                          </Button>
                         )}
-                      </TableBody>
-                    </Table>
-                  </div>
-                </CardContent>
-              </Card>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
             </TabsContent>
 
             {/* View 2: Month-by-Month Trends */}
@@ -956,7 +831,7 @@ export default function ExecutiveDashboard() {
 
             {/* View 3: Courses */}
             <TabsContent value="courses">
-              <Card className="border-border/60 shadow-none">
+              <Card className="border-border/60 shadow-none rounded-2xl">
                 <CardHeader className="pb-4 space-y-4">
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2">
@@ -1035,7 +910,67 @@ export default function ExecutiveDashboard() {
                       {ar('لا توجد كورسات مطابقة', 'No matching courses')}
                     </p>
                   ) : (
-                    <div className="overflow-x-auto border-t border-border/50">
+                    <>
+                      {/* Mobile Courses Cards */}
+                      <div className="divide-y divide-border/50 border-t border-border/50 md:hidden">
+                        {filteredCourses.map((c) => (
+                          <div key={c.id} className="p-3.5 space-y-2.5">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="font-semibold text-sm leading-snug break-words">{c.name}</div>
+                                <div className="text-xs text-muted-foreground mt-0.5">
+                                  {(c.branchId && branchNameMap.get(c.branchId)) || '—'} •{' '}
+                                  {isRTL ? c.committeeNameAr || c.committeeName : c.committeeName || c.committeeNameAr}
+                                  {c.trainerName ? ` • ${c.trainerName}` : ''}
+                                </div>
+                              </div>
+                              <div className="shrink-0">{renderCourseStatusBadge(c.status)}</div>
+                            </div>
+
+                            <div className="space-y-1">
+                              <div className="flex justify-between text-xs tabular-nums">
+                                <span className="text-muted-foreground">{ar('المحاضرات', 'Lectures')}</span>
+                                <span>
+                                  {c.completedLectures} / {c.totalLectures} ({c.completionRate}%)
+                                </span>
+                              </div>
+                              <Progress value={c.completionRate} className="h-1.5" />
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                              <div className="rounded-lg bg-muted/25 px-2 py-1.5">
+                                <span className="text-[11px] text-muted-foreground block">{ar('المستفيدون', 'Benef.')}</span>
+                                <span className="font-semibold tabular-nums">{c.registeredCount}</span>
+                              </div>
+                              <div className="rounded-lg bg-muted/25 px-2 py-1.5">
+                                <span className="text-[11px] text-muted-foreground block">{ar('الحضور', 'Att.')}</span>
+                                <span className="font-semibold tabular-nums text-blue-600 dark:text-blue-400">
+                                  {c.attendanceRate}%
+                                </span>
+                              </div>
+                              <div className="rounded-lg bg-muted/25 px-2 py-1.5">
+                                <span className="text-[11px] text-muted-foreground block">{ar('الإلغاء', 'Canc.')}</span>
+                                <span
+                                  className={cn(
+                                    'font-semibold tabular-nums',
+                                    c.cancelledLectures > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-muted-foreground',
+                                  )}
+                                >
+                                  {c.cancelledLectures > 0 ? `${c.cancellationRate}%` : '0%'}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Desktop Courses Table */}
+                      <div
+                        tabIndex={0}
+                        role="region"
+                        aria-label={ar('جدول الكورسات', 'Courses Table')}
+                        className="hidden md:block overflow-x-auto border-t border-border/50"
+                      >
                       <Table>
                         <TableHeader className="bg-muted/30">
                           <TableRow className="hover:bg-transparent">
@@ -1065,7 +1000,7 @@ export default function ExecutiveDashboard() {
                               </TableCell>
                               <TableCell className="py-3 min-w-[140px]">
                                 <div className="flex justify-between text-xs tabular-nums mb-1.5">
-                                  <span>{c.completedLectures}/{c.totalLectures}</span>
+                                  <span>{c.completedLectures} / {c.totalLectures}</span>
                                   <span className="text-muted-foreground">{c.completionRate}%</span>
                                 </div>
                                 <Progress value={c.completionRate} className="h-1.5" />
@@ -1090,6 +1025,7 @@ export default function ExecutiveDashboard() {
                         </TableBody>
                       </Table>
                     </div>
+                    </>
                   )}
                 </CardContent>
               </Card>
@@ -1097,7 +1033,7 @@ export default function ExecutiveDashboard() {
 
             {/* View 4: Quran Circles */}
             <TabsContent value="quran">
-              <Card className="border-border/60 shadow-none">
+              <Card className="border-border/60 shadow-none rounded-2xl">
                 <CardHeader className="pb-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="relative flex-1 max-w-md">
@@ -1141,7 +1077,67 @@ export default function ExecutiveDashboard() {
                       {ar('لا توجد حلقات مطابقة', 'No matching Quran circles')}
                     </p>
                   ) : (
-                    <div className="overflow-x-auto border-t border-border/50">
+                    <>
+                      {/* Mobile Quran Cards */}
+                      <div className="divide-y divide-border/50 border-t border-border/50 md:hidden">
+                        {filteredQuran.map((q) => (
+                          <div key={q.id} className="p-3.5 space-y-2.5">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="font-semibold text-sm leading-snug break-words">{q.name}</div>
+                                <div className="text-xs text-muted-foreground mt-0.5">
+                                  {(q.branchId && branchNameMap.get(q.branchId)) || '—'}
+                                  {q.teacherName ? ` • ${q.teacherName}` : ''}
+                                </div>
+                              </div>
+                              <div className="shrink-0">
+                                {q.healthStatus === 'active' ? (
+                                  <Badge variant="outline" className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25">
+                                    {ar('نشطة', 'Active')}
+                                  </Badge>
+                                ) : q.healthStatus === 'no_sessions' ? (
+                                  <Badge variant="outline" className="bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/30">
+                                    {ar('بدون جلسات', 'No Sessions')}
+                                  </Badge>
+                                ) : (
+                                  <Badge variant="outline" className="text-muted-foreground">
+                                    {q.healthStatus === 'no_beneficiaries'
+                                      ? ar('بدون مستفيدين', 'No Beneficiaries')
+                                      : ar('متوقفة', 'Inactive')}
+                                  </Badge>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                              <div className="rounded-lg bg-muted/25 px-2 py-1.5">
+                                <span className="text-[11px] text-muted-foreground block">{ar('المستفيدون', 'Enrolled')}</span>
+                                <span className="font-semibold tabular-nums">
+                                  {q.totalEnrolled} <span className="text-[10px] text-muted-foreground">({q.activeEnrolled})</span>
+                                </span>
+                              </div>
+                              <div className="rounded-lg bg-muted/25 px-2 py-1.5">
+                                <span className="text-[11px] text-muted-foreground block">{ar('الجلسات', 'Sessions')}</span>
+                                <span className="font-semibold tabular-nums">{q.sessionsInPeriod}</span>
+                              </div>
+                              <div className="rounded-lg bg-muted/25 px-2 py-1.5">
+                                <span className="text-[11px] text-muted-foreground block">{ar('الحضور', 'Att.')}</span>
+                                <span className="font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                                  {q.attendanceRate}%
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Desktop Quran Table */}
+                      <div
+                        tabIndex={0}
+                        role="region"
+                        aria-label={ar('جدول حلقات القرآن', 'Quran Circles Table')}
+                        className="hidden md:block overflow-x-auto border-t border-border/50"
+                      >
                       <Table>
                         <TableHeader className="bg-muted/30">
                           <TableRow className="hover:bg-transparent">
@@ -1194,48 +1190,70 @@ export default function ExecutiveDashboard() {
                         </TableBody>
                       </Table>
                     </div>
+                    </>
                   )}
                 </CardContent>
               </Card>
             </TabsContent>
 
-            {/* View 5: Caravans */}
+            {/* View 5: Caravans (Food Distribution + Charity Market + Other) */}
             <TabsContent value="caravans">
-              <Card className="border-border/60 shadow-none">
-                <CardHeader className="pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <Select
-                    value={caravanLifecycleFilter}
-                    onValueChange={(v) => setCaravanLifecycleFilter(v as CaravanLifecycleFilter)}
-                    dir={isRTL ? 'rtl' : 'ltr'}
-                  >
-                    <SelectTrigger className="w-full sm:w-[210px] rounded-xl">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">{ar('كل القوافل', 'All Caravans')}</SelectItem>
-                      <SelectItem value="completed">{ar('المكتملة فقط', 'Completed')}</SelectItem>
-                      <SelectItem value="unrecorded">{ar('لم يتم تسجيلها', 'Unrecorded Overdue')}</SelectItem>
-                      <SelectItem value="upcoming">{ar('مجدولة مسبقاً', 'Upcoming Scheduled')}</SelectItem>
-                      <SelectItem value="cancelled">{ar('الملغاة فقط', 'Cancelled')}</SelectItem>
-                    </SelectContent>
-                  </Select>
+              <Card className="border-border/60 shadow-none rounded-2xl">
+                <CardHeader className="pb-4 space-y-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="outline" className="bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/30">
+                      {ar(`إطعام: ${data.caravansKpis.foodCaravans} (${data.caravansKpis.totalActualMeals} وجبة)`, `Food: ${data.caravansKpis.foodCaravans} (${data.caravansKpis.totalActualMeals} meals)`)}
+                    </Badge>
+                    <Badge variant="outline" className="bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/25">
+                      {ar(`سوق خيري: ${data.caravansKpis.charityMarketCaravans} (${data.caravansKpis.totalBags} شنطة)`, `Charity Market: ${data.caravansKpis.charityMarketCaravans} (${data.caravansKpis.totalBags} bags)`)}
+                    </Badge>
+                    {data.caravansKpis.combinedCaravans > 0 && (
+                      <Badge variant="outline" className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25">
+                        {ar(`إطعام وسوق خيري: ${data.caravansKpis.combinedCaravans}`, `Food & Market: ${data.caravansKpis.combinedCaravans}`)}
+                      </Badge>
+                    )}
+                    {data.caravansKpis.otherCaravans > 0 && (
+                      <Badge variant="outline" className="text-muted-foreground">
+                        {ar(`أخرى: ${data.caravansKpis.otherCaravans}`, `Other: ${data.caravansKpis.otherCaravans}`)}
+                      </Badge>
+                    )}
+                  </div>
 
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      runExport(
-                        () => exportExecutiveCaravansSheet(exportOpts),
-                        'تم تحميل شيت القوافل',
-                        'Caravans Excel downloaded',
-                      )
-                    }
-                    className="gap-1.5 rounded-xl"
-                  >
-                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                    {ar('شيت القوافل', 'Export Caravans')}
-                  </Button>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <Select
+                      value={caravanLifecycleFilter}
+                      onValueChange={(v) => setCaravanLifecycleFilter(v as CaravanLifecycleFilter)}
+                      dir={isRTL ? 'rtl' : 'ltr'}
+                    >
+                      <SelectTrigger className="w-full sm:w-[210px] rounded-xl">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">{ar('كل القوافل', 'All Caravans')}</SelectItem>
+                        <SelectItem value="completed">{ar('المكتملة فقط', 'Completed')}</SelectItem>
+                        <SelectItem value="unrecorded">{ar('لم يتم تسجيلها', 'Unrecorded Overdue')}</SelectItem>
+                        <SelectItem value="upcoming">{ar('مجدولة مسبقاً', 'Upcoming Scheduled')}</SelectItem>
+                        <SelectItem value="cancelled">{ar('الملغاة فقط', 'Cancelled')}</SelectItem>
+                      </SelectContent>
+                    </Select>
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        runExport(
+                          () => exportExecutiveCaravansSheet(exportOpts),
+                          'تم تحميل شيت القوافل',
+                          'Caravans Excel downloaded',
+                        )
+                      }
+                      className="gap-1.5 rounded-xl"
+                    >
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      {ar('شيت القوافل', 'Export Caravans')}
+                    </Button>
+                  </div>
                 </CardHeader>
                 <CardContent className="p-0">
                   {filteredCaravans.length === 0 ? (
@@ -1243,7 +1261,104 @@ export default function ExecutiveDashboard() {
                       {ar('لا توجد قوافل في هذا النطاق', 'No caravans in this scope')}
                     </p>
                   ) : (
-                    <div className="overflow-x-auto border-t border-border/50">
+                    <>
+                      {/* Mobile Caravans Cards */}
+                      <div className="divide-y divide-border/50 border-t border-border/50 md:hidden">
+                        {filteredCaravans.map((c) => (
+                          <div key={c.id} className="p-3.5 space-y-2.5">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="font-semibold text-sm leading-snug break-words">
+                                  {getCaravanDisplayName({ name: c.name, date: c.date }, isRTL)}
+                                </div>
+                                <div className="text-xs text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                                  <span className="font-mono" dir="ltr">{c.date}</span>
+                                  <span>•</span>
+                                  <span>{isRTL ? c.branchNameAr || c.branchName : c.branchName || c.branchNameAr}</span>
+                                  <span>•</span>
+                                  <span className="font-medium text-foreground/80">{getCaravanTypeLabel(c.type)}</span>
+                                  {c.location && (
+                                    <>
+                                      <span>•</span>
+                                      <span>{c.location}</span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="shrink-0">{renderCaravanLifecycleBadge(c.lifecycle)}</div>
+                            </div>
+
+                            {c.cancellationReason && (
+                              <div className="rounded-lg bg-rose-500/10 px-2.5 py-1.5 text-xs text-rose-700 dark:text-rose-300">
+                                {ar('سبب الإلغاء:', 'Reason:')} {c.cancellationReason}
+                              </div>
+                            )}
+
+                            <div className={cn('grid gap-2 text-xs', c.type === 'food_and_charity_market' ? 'grid-cols-3' : 'grid-cols-2')}>
+                              <div className="rounded-lg bg-muted/25 px-2.5 py-1.5">
+                                <span className="text-[11px] text-muted-foreground block">{ar('المشاركون', 'Participants')}</span>
+                                <span className="font-semibold tabular-nums">
+                                  {c.totalParticipants}{' '}
+                                  <span className="text-[10px] font-normal text-muted-foreground">
+                                    ({c.volunteersCount} {ar('متطوع', 'vol')} • {c.guestsCount} {ar('ضيف', 'gst')})
+                                  </span>
+                                </span>
+                              </div>
+                              {c.type === 'food_and_charity_market' ? (
+                                <>
+                                  <div className="rounded-lg bg-muted/25 px-2.5 py-1.5">
+                                    <span className="text-[11px] text-muted-foreground block">{ar('الوجبات', 'Meals')}</span>
+                                    <span className="font-semibold tabular-nums">
+                                      {c.actualMeals != null || c.targetMeals != null
+                                        ? `${c.actualMeals ?? 0} / ${c.targetMeals ?? 0}`
+                                        : ar('غير مسجّل', 'N/A')}
+                                    </span>
+                                  </div>
+                                  <div className="rounded-lg bg-muted/25 px-2.5 py-1.5">
+                                    <span className="text-[11px] text-muted-foreground block">{ar('الشنط', 'Bags')}</span>
+                                    <span className="font-semibold tabular-nums">
+                                      {c.totalBags != null ? c.totalBags : ar('غير مسجّل', 'N/A')}
+                                    </span>
+                                  </div>
+                                </>
+                              ) : (
+                                <div className="rounded-lg bg-muted/25 px-2.5 py-1.5">
+                                  {c.type === 'charity_market' ? (
+                                    <>
+                                      <span className="text-[11px] text-muted-foreground block">{ar('الشنط (سوق خيري)', 'Bags')}</span>
+                                      <span className="font-semibold tabular-nums">
+                                        {c.totalBags != null ? c.totalBags : ar('غير مسجّل', 'Not recorded')}
+                                      </span>
+                                    </>
+                                  ) : c.type === 'food_distribution' ? (
+                                    <>
+                                      <span className="text-[11px] text-muted-foreground block">{ar('الوجبات (فعلي / مستهدف)', 'Meals')}</span>
+                                      <span className="font-semibold tabular-nums">
+                                        {c.actualMeals != null || c.targetMeals != null
+                                          ? `${c.actualMeals ?? 0} / ${c.targetMeals ?? 0}`
+                                          : ar('غير مسجّل', 'Not recorded')}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <span className="text-[11px] text-muted-foreground block">{ar('النوع', 'Type')}</span>
+                                      <span className="font-semibold">{getCaravanTypeLabel(c.type)}</span>
+                                    </>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Desktop Caravans Table */}
+                      <div
+                        tabIndex={0}
+                        role="region"
+                        aria-label={ar('جدول القوافل', 'Caravans Table')}
+                        className="hidden md:block overflow-x-auto border-t border-border/50"
+                      >
                       <Table>
                         <TableHeader className="bg-muted/30">
                           <TableRow className="hover:bg-transparent">
@@ -1253,8 +1368,8 @@ export default function ExecutiveDashboard() {
                             <TableHead className="py-3">{ar('النوع / المكان', 'Type / Location')}</TableHead>
                             <TableHead className="py-3">{ar('الحالة', 'Status')}</TableHead>
                             <TableHead className="text-center py-3">{ar('المشاركون', 'Participants')}</TableHead>
-                            <TableHead className="text-center py-3">{ar('الوجبات', 'Meals')}</TableHead>
-                            <TableHead className="text-center py-3">{ar('الشنط', 'Bags')}</TableHead>
+                            <TableHead className="text-center py-3">{ar('الوجبات (إطعام)', 'Meals')}</TableHead>
+                            <TableHead className="text-center py-3">{ar('الشنط (سوق خيري)', 'Bags')}</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -1275,7 +1390,7 @@ export default function ExecutiveDashboard() {
                                 )}
                               </TableCell>
                               <TableCell className="py-3 text-xs">
-                                <div>{getCaravanTypeLabel(c.type)}</div>
+                                <div className="font-medium">{getCaravanTypeLabel(c.type)}</div>
                                 <div className="text-muted-foreground mt-0.5">{c.location || '—'}</div>
                               </TableCell>
                               <TableCell className="py-3 whitespace-nowrap">
@@ -1288,14 +1403,33 @@ export default function ExecutiveDashboard() {
                                 </span>
                               </TableCell>
                               <TableCell className="py-3 text-center text-xs tabular-nums">
-                                {c.actualMeals ?? 0} / {c.targetMeals ?? 0}
+                                {c.type === 'food_distribution' || c.type === 'food_and_charity_market' ? (
+                                  c.actualMeals != null || c.targetMeals != null ? (
+                                    <span>{c.actualMeals ?? 0} / {c.targetMeals ?? 0}</span>
+                                  ) : (
+                                    <span className="text-muted-foreground">{ar('غير مسجّل', 'Not recorded')}</span>
+                                  )
+                                ) : (
+                                  <span className="text-muted-foreground">—</span>
+                                )}
                               </TableCell>
-                              <TableCell className="py-3 text-center text-xs tabular-nums">{c.totalBags ?? 0}</TableCell>
+                              <TableCell className="py-3 text-center text-xs tabular-nums">
+                                {c.type === 'charity_market' || c.type === 'food_and_charity_market' ? (
+                                  c.totalBags != null ? (
+                                    <span>{c.totalBags}</span>
+                                  ) : (
+                                    <span className="text-muted-foreground">{ar('غير مسجّل', 'Not recorded')}</span>
+                                  )
+                                ) : (
+                                  <span className="text-muted-foreground">—</span>
+                                )}
+                              </TableCell>
                             </TableRow>
                           ))}
                         </TableBody>
                       </Table>
                     </div>
+                    </>
                   )}
                 </CardContent>
               </Card>
@@ -1303,7 +1437,7 @@ export default function ExecutiveDashboard() {
 
             {/* View 6: Events */}
             <TabsContent value="events">
-              <Card className="border-border/60 shadow-none">
+              <Card className="border-border/60 shadow-none rounded-2xl">
                 <CardHeader className="pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <CardTitle className="text-base font-semibold">{ar('سجل الفعاليات', 'Events Log')}</CardTitle>
@@ -1342,7 +1476,62 @@ export default function ExecutiveDashboard() {
                       </p>
                     </div>
                   ) : (
-                    <div className="overflow-x-auto border-t border-border/50">
+                    <>
+                      {/* Mobile Events Cards */}
+                      <div className="divide-y divide-border/50 border-t border-border/50 md:hidden">
+                        {data.events.map((e) => (
+                          <div key={e.id} className="p-3.5 space-y-2.5">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="font-semibold text-sm leading-snug break-words">{e.name}</div>
+                                <div className="text-xs text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                                  <span className="font-mono" dir="ltr">{e.date}</span>
+                                  <span>•</span>
+                                  <span>{isRTL ? e.branchNameAr || e.branchName : e.branchName || e.branchNameAr}</span>
+                                  {(e.committeeNameAr || e.committeeName) && (
+                                    <>
+                                      <span>•</span>
+                                      <span>{isRTL ? e.committeeNameAr || e.committeeName : e.committeeName || e.committeeNameAr}</span>
+                                    </>
+                                  )}
+                                  {e.location && (
+                                    <>
+                                      <span>•</span>
+                                      <span>{e.location}</span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                              <Badge variant="secondary" className="shrink-0 tabular-nums">
+                                {e.totalParticipants} {ar('مشارك', 'total')}
+                              </Badge>
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                              <div className="rounded-lg bg-muted/25 px-2 py-1.5">
+                                <span className="text-[11px] text-muted-foreground block">{ar('متطوعون', 'Vol.')}</span>
+                                <span className="font-semibold tabular-nums">{e.volunteersCount}</span>
+                              </div>
+                              <div className="rounded-lg bg-muted/25 px-2 py-1.5">
+                                <span className="text-[11px] text-muted-foreground block">{ar('ضيوف', 'Guests')}</span>
+                                <span className="font-semibold tabular-nums">{e.guestsCount}</span>
+                              </div>
+                              <div className="rounded-lg bg-muted/25 px-2 py-1.5">
+                                <span className="text-[11px] text-muted-foreground block">{ar('مستفيدون', 'Benef.')}</span>
+                                <span className="font-semibold tabular-nums">{e.beneficiariesCount}</span>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Desktop Events Table */}
+                      <div
+                        tabIndex={0}
+                        role="region"
+                        aria-label={ar('جدول الفعاليات', 'Events Table')}
+                        className="hidden md:block overflow-x-auto border-t border-border/50"
+                      >
                       <Table>
                         <TableHeader className="bg-muted/30">
                           <TableRow className="hover:bg-transparent">
@@ -1383,14 +1572,15 @@ export default function ExecutiveDashboard() {
                         </TableBody>
                       </Table>
                     </div>
+                    </>
                   )}
                 </CardContent>
               </Card>
             </TabsContent>
 
-            {/* View 7: Branch Volunteers by Level (Zero Points / Zero Participations) */}
+            {/* View 7: Branch Leadership (Responsible & Project Responsible) */}
             <TabsContent value="volunteers">
-              <Card className="border-border/60 shadow-none">
+              <Card className="border-border/60 shadow-none rounded-2xl">
                 <CardHeader className="pb-4 space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2">
@@ -1452,7 +1642,56 @@ export default function ExecutiveDashboard() {
                       {ar('لا يوجد متطوعون مطابقون للبحث', 'No matching volunteers')}
                     </p>
                   ) : (
-                    <div className="overflow-x-auto border-t border-border/50">
+                    <>
+                      {/* Mobile Leadership Cards */}
+                      <div className="divide-y divide-border/50 border-t border-border/50 md:hidden">
+                        {filteredVolunteers.map((v) => (
+                          <div key={v.id} className="p-3.5 space-y-2">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="font-semibold text-sm leading-snug break-words">
+                                  {isRTL ? v.fullNameAr || v.fullName : v.fullName || v.fullNameAr}
+                                </div>
+                                <div className="text-xs text-muted-foreground mt-0.5">
+                                  {isRTL ? v.branchNameAr || v.branchName : v.branchName || v.branchNameAr || '—'} •{' '}
+                                  {isRTL ? v.committeeNameAr || v.committeeName : v.committeeName || v.committeeNameAr || '—'} •{' '}
+                                  {getRoleLabel(v.role, isRTL)}
+                                </div>
+                              </div>
+                              <div className="shrink-0">
+                                {renderVolunteerLevelBadge(v.level)}
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">
+                              {v.phone ? (
+                                <a
+                                  href={`tel:${v.phone}`}
+                                  dir="ltr"
+                                  className="font-mono text-foreground underline underline-offset-4 py-1"
+                                >
+                                  {v.phone}
+                                </a>
+                              ) : (
+                                <span>—</span>
+                              )}
+                              {v.joinDate && (
+                                <span className="font-mono text-[11px]" dir="ltr">
+                                  {ar('انضم:', 'Joined:')} {v.joinDate}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Desktop Leadership Table */}
+                      <div
+                        tabIndex={0}
+                        role="region"
+                        aria-label={ar('جدول المسؤولين والمشاريع', 'Leadership Table')}
+                        className="hidden md:block overflow-x-auto border-t border-border/50"
+                      >
                       <Table>
                         <TableHeader className="bg-muted/30">
                           <TableRow className="hover:bg-transparent">
@@ -1462,7 +1701,6 @@ export default function ExecutiveDashboard() {
                             <TableHead className="py-3">{ar('المستوى', 'Level')}</TableHead>
                             <TableHead className="py-3">{ar('الدور', 'Role')}</TableHead>
                             <TableHead className="py-3">{ar('الهاتف', 'Phone')}</TableHead>
-                            <TableHead className="py-3">{ar('الحالة', 'Status')}</TableHead>
                             <TableHead className="py-3">{ar('تاريخ الانضمام', 'Join Date')}</TableHead>
                           </TableRow>
                         </TableHeader>
@@ -1487,17 +1725,6 @@ export default function ExecutiveDashboard() {
                               <TableCell className="py-3 text-xs font-mono whitespace-nowrap text-muted-foreground" dir="ltr">
                                 {v.phone || '—'}
                               </TableCell>
-                              <TableCell className="py-3 whitespace-nowrap">
-                                {v.isActive ? (
-                                  <Badge variant="outline" className="text-emerald-600 dark:text-emerald-400 border-emerald-500/25 text-[11px]">
-                                    {ar('نشط', 'Active')}
-                                  </Badge>
-                                ) : (
-                                  <Badge variant="outline" className="text-muted-foreground border-border text-[11px]">
-                                    {ar('مرفود', 'Dismissed')}
-                                  </Badge>
-                                )}
-                              </TableCell>
                               <TableCell className="py-3 text-xs font-mono whitespace-nowrap text-muted-foreground" dir="ltr">
                                 {v.joinDate || '—'}
                               </TableCell>
@@ -1506,6 +1733,7 @@ export default function ExecutiveDashboard() {
                         </TableBody>
                       </Table>
                     </div>
+                    </>
                   )}
                 </CardContent>
               </Card>

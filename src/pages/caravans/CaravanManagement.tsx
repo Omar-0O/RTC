@@ -320,10 +320,10 @@ export default function CaravanManagement() {
                 actual_move_time: formData.actual_move_time || null,
                 bus_arrival_time: formData.bus_arrival_time || null,
                 return_time: formData.return_time || null,
-                target_meals: normalizedType === 'food_distribution' ? (formData.target_meals ? Number(formData.target_meals) : null) : null,
-                actual_meals: normalizedType === 'food_distribution' ? (formData.actual_meals ? Number(formData.actual_meals) : null) : null,
-                total_bags: normalizedType === 'charity_market' ? (formData.total_bags ? Number(formData.total_bags) : null) : null,
-                bag_contents: normalizedType === 'charity_market' ? (formData.bag_contents.trim() ? formData.bag_contents.split(',').map((item: string) => item.trim()).filter(Boolean) : null) : null
+                target_meals: (normalizedType === 'food_distribution' || normalizedType === 'food_and_charity_market') ? (formData.target_meals ? Number(formData.target_meals) : null) : null,
+                actual_meals: (normalizedType === 'food_distribution' || normalizedType === 'food_and_charity_market') ? (formData.actual_meals ? Number(formData.actual_meals) : null) : null,
+                total_bags: (normalizedType === 'charity_market' || normalizedType === 'food_and_charity_market') ? (formData.total_bags ? Number(formData.total_bags) : null) : null,
+                bag_contents: (normalizedType === 'charity_market' || normalizedType === 'food_and_charity_market') ? (formData.bag_contents.trim() ? formData.bag_contents.split(',').map((item: string) => item.trim()).filter(Boolean) : null) : null
             };
 
             const { data: updatedCaravan, error: updateError } = await supabase
@@ -795,10 +795,10 @@ export default function CaravanManagement() {
                 return_time: formData.return_time || null,
                 created_by: user?.id,
                 branch_id: resolvedBranchId,
-                target_meals: normalizedType === 'food_distribution' ? (formData.target_meals ? Number(formData.target_meals) : null) : null,
-                actual_meals: normalizedType === 'food_distribution' ? (formData.actual_meals ? Number(formData.actual_meals) : null) : null,
-                total_bags: normalizedType === 'charity_market' ? (formData.total_bags ? Number(formData.total_bags) : null) : null,
-                bag_contents: normalizedType === 'charity_market' ? (formData.bag_contents.trim() ? formData.bag_contents.split(',').map((item: string) => item.trim()).filter(Boolean) : null) : null
+                target_meals: (normalizedType === 'food_distribution' || normalizedType === 'food_and_charity_market') ? (formData.target_meals ? Number(formData.target_meals) : null) : null,
+                actual_meals: (normalizedType === 'food_distribution' || normalizedType === 'food_and_charity_market') ? (formData.actual_meals ? Number(formData.actual_meals) : null) : null,
+                total_bags: (normalizedType === 'charity_market' || normalizedType === 'food_and_charity_market') ? (formData.total_bags ? Number(formData.total_bags) : null) : null,
+                bag_contents: (normalizedType === 'charity_market' || normalizedType === 'food_and_charity_market') ? (formData.bag_contents.trim() ? formData.bag_contents.split(',').map((item: string) => item.trim()).filter(Boolean) : null) : null
             };
 
             const { data: caravan, error: caravanError } = await supabase
@@ -975,6 +975,7 @@ export default function CaravanManagement() {
         switch (type) {
             case 'food_distribution': return isRTL ? 'إطعام' : 'Food Distribution';
             case 'charity_market': return isRTL ? 'سوق خيري' : 'Charity Market';
+            case 'food_and_charity_market': return isRTL ? 'إطعام وسوق خيري' : 'Food & Charity Market';
             case 'eid_carnival': return isRTL ? 'كرنفال العيد' : 'Eid Carnival';
             case 'other': return isRTL ? 'أخرى' : 'Other';
             default: return type || (isRTL ? 'لم يحدد النوع' : 'Type TBD');
@@ -1278,6 +1279,7 @@ export default function CaravanManagement() {
                                                         )}
                                                         <SelectItem value="food_distribution">{isRTL ? 'إطعام' : 'Food Distribution'}</SelectItem>
                                                         <SelectItem value="charity_market">{isRTL ? 'سوق خيري' : 'Charity Market'}</SelectItem>
+                                                        <SelectItem value="food_and_charity_market">{isRTL ? 'إطعام وسوق خيري' : 'Food & Charity Market'}</SelectItem>
                                                         <SelectItem value="eid_carnival">{isRTL ? 'كرنفال العيد' : 'Eid Carnival'}</SelectItem>
                                                         <SelectItem value="other">{isRTL ? 'أخرى' : 'Other'}</SelectItem>
                                                     </SelectContent>
@@ -1334,7 +1336,7 @@ export default function CaravanManagement() {
                                                  </Popover>
                                              </div>
                                             
-                                            {formData.type === 'food_distribution' && (
+                                            {(formData.type === 'food_distribution' || formData.type === 'food_and_charity_market') && (
                                                 <div className="col-span-1 sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-border/50 pt-4 mt-2">
                                                     <div className="space-y-2">
                                                         <Label className="text-sm font-semibold">{isRTL ? 'وجبات التارجت (العدد المستهدف)' : 'Target Meals'}</Label>
@@ -1359,7 +1361,7 @@ export default function CaravanManagement() {
                                                 </div>
                                             )}
 
-                                            {formData.type === 'charity_market' && (
+                                            {(formData.type === 'charity_market' || formData.type === 'food_and_charity_market') && (
                                                 <div className="col-span-1 sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-border/50 pt-4 mt-2">
                                                     <div className="space-y-2">
                                                         <Label className="text-sm font-semibold">{isRTL ? 'عدد الشنط' : 'Total Bags'}</Label>
@@ -2257,7 +2259,7 @@ export default function CaravanManagement() {
                                     </div>
                                 )}
 
-                                {caravan.type === 'food_distribution' && (
+                                {(caravan.type === 'food_distribution' || caravan.type === 'food_and_charity_market') && (
                                     <>
                                         {(caravan.target_meals !== null && caravan.target_meals !== undefined) && (
                                             <div className="flex flex-col gap-1.5">
@@ -2278,7 +2280,7 @@ export default function CaravanManagement() {
                                     </>
                                 )}
 
-                                {caravan.type === 'charity_market' && (
+                                {(caravan.type === 'charity_market' || caravan.type === 'food_and_charity_market') && (
                                     <>
                                         {(caravan.total_bags !== null && caravan.total_bags !== undefined) && (
                                             <div className="flex flex-col gap-1.5">

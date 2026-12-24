@@ -104,6 +104,7 @@ function makeBaseDataset(): ExecutiveRawDataset {
       { id: 'car-2', branch_id: BRANCH_B.id, name: null, type: null, location: null, date: '2026-03-01', status: 'scheduled', cancellation_reason: null, target_meals: null, actual_meals: null, total_bags: null },
       { id: 'car-3', branch_id: BRANCH_A.id, name: 'قافلة قادمة', type: 'charity_market', location: 'إمبابة', date: '2026-04-20', status: 'scheduled', cancellation_reason: null, target_meals: 100, actual_meals: null, total_bags: null },
       { id: 'car-4', branch_id: BRANCH_B.id, name: 'قافلة ملغاة', type: 'other', location: 'فيصل', date: '2026-03-12', status: 'cancelled', cancellation_reason: 'سوء الأحوال الجوية', target_meals: 80, actual_meals: 0, total_bags: 0 },
+      { id: 'car-5', branch_id: BRANCH_A.id, name: 'قافلة مجمعة', type: 'food_and_charity_market', location: 'بولاق', date: '2026-03-18', status: 'completed', cancellation_reason: null, target_meals: 150, actual_meals: 140, total_bags: 30 },
     ],
     caravanParticipants: [
       { caravan_id: 'car-1', is_volunteer: true },
@@ -176,14 +177,17 @@ describe('executiveDashboard.service', () => {
     expect(result.quranKpis.overallAttendanceRate).toBe(100);
 
     // 3. Caravans KPIs (including unrecorded overdue indicator)
-    expect(result.caravansKpis.totalCaravans).toBe(4);
-    expect(result.caravansKpis.completedCaravans).toBe(1);
+    expect(result.caravansKpis.totalCaravans).toBe(5);
+    expect(result.caravansKpis.completedCaravans).toBe(2);
     expect(result.caravansKpis.unrecordedCaravans).toBe(1); // car-2 dated 2026-03-01 <= 2026-03-25
     expect(result.caravansKpis.upcomingCaravans).toBe(1); // car-3 dated 2026-04-20
     expect(result.caravansKpis.cancelledCaravans).toBe(1); // car-4 cancelled
+    expect(result.caravansKpis.foodCaravans).toBe(1); // car-1
+    expect(result.caravansKpis.charityMarketCaravans).toBe(1); // car-3
+    expect(result.caravansKpis.combinedCaravans).toBe(1); // car-5
     expect(result.caravansKpis.totalParticipants).toBe(3);
-    expect(result.caravansKpis.totalActualMeals).toBe(220);
-    expect(result.caravansKpis.totalBags).toBe(50);
+    expect(result.caravansKpis.totalActualMeals).toBe(360);
+    expect(result.caravansKpis.totalBags).toBe(80);
 
     // 4. Events KPIs
     expect(result.eventsKpis.totalEvents).toBe(1);

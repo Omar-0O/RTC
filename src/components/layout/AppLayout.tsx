@@ -3,7 +3,6 @@ import { SidebarProvider, SidebarTrigger, SidebarInset } from '@/components/ui/s
 import { AppSidebar } from './AppSidebar';
 import { Separator } from '@/components/ui/separator';
 import { useAuth } from '@/contexts/AuthContext';
-import { useLanguage } from '@/contexts/LanguageContext';
 import { isDeactivatedUser } from '@/services/auth.service';
 import { isEligibleForEmotionalBalance } from '@/utils/emotionalBalance';
 import { ForcePasswordChangeDialog } from '@/components/auth/ForcePasswordChangeDialog';
@@ -12,8 +11,7 @@ import { UnrecordedCaravansBanner } from '@/components/caravans/UnrecordedCarava
 import logo from '@/assets/logo.webp';
 
 export function AppLayout() {
-  const { user, profile, primaryRole } = useAuth();
-  const { isRTL } = useLanguage();
+  const { user, profile } = useAuth();
   const location = useLocation();
 
   const isKioskUser =
@@ -38,23 +36,22 @@ export function AppLayout() {
       <div className="flex min-h-[100dvh] w-full overflow-hidden">
         <AppSidebar />
         <SidebarInset className="flex flex-col flex-1 min-w-0">
-          <header className="flex h-14 items-center gap-4 border-b bg-card px-4 lg:px-6">
-            <SidebarTrigger className="-ml-1" />
+          <header className="flex h-14 items-center gap-2.5 sm:gap-4 border-b bg-card px-3 sm:px-4 lg:px-6">
+            <SidebarTrigger className="-ml-1 min-h-10 min-w-10 sm:min-h-8 sm:min-w-8" />
             <Separator orientation="vertical" className="h-6" />
             <Link to="/" className="flex items-center gap-2 transition-transform hover:scale-105 motion-reduce:hover:scale-100 shrink-0">
-              <img src={logo} alt="RTC Logo" fetchPriority="high" className="h-10 w-10 rounded-md object-cover" />
+              <img src={logo} alt="RTC Logo" fetchPriority="high" className="h-9 w-9 sm:h-10 sm:w-10 rounded-md object-cover" />
             </Link>
             <div className="flex-1 min-w-0">
               <p className="text-sm sm:text-base font-semibold truncate text-muted-foreground">
-                {primaryRole === 'executive' && (isRTL ? 'المدير الفني • عرض ومتابعة كل الفروع' : 'Technical Director • All Branches')}
                 {user?.role === 'admin' && 'Admin Dashboard'}
                 {user?.role === 'supervisor' && 'Head of Branch Dashboard'}
                 {user?.role === 'volunteer' && 'Volunteer Platform'}
               </p>
             </div>
-            <BranchFilterSelect className="w-[150px] sm:w-[180px] shrink-0" />
+            <BranchFilterSelect className="w-[136px] sm:w-[180px] shrink-0" />
           </header>
-          <main className="flex-1 overflow-auto p-4 lg:p-6">
+          <main className="flex-1 overflow-auto p-3 sm:p-4 lg:p-6">
             <UnrecordedCaravansBanner />
             <Outlet />
           </main>

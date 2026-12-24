@@ -301,8 +301,8 @@ export function AppSidebar() {
   ];
 
   const executiveNavItems = [
-    { title: isRTL ? 'لوحة المدير الفني' : 'Technical Director', url: '/executive', icon: BarChart3 },
-    { title: isRTL ? 'مركز استخراج الشيتات' : 'Data Export Center', url: '/executive/exports', icon: FileSpreadsheet },
+    { title: isRTL ? 'ملخص الفروع' : 'Branches Overview', url: '/executive', icon: BarChart3 },
+    { title: isRTL ? 'الشيتات' : 'Sheets', url: '/executive/exports', icon: FileSpreadsheet },
     { title: courseReportsTitle, url: '/courses/reports', icon: GraduationCap },
     { title: quranReportsTitle, url: '/admin/quran-reports', icon: BookOpen },
   ];

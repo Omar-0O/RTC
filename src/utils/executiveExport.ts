@@ -73,6 +73,8 @@ const getCaravanTypeLabel = (type: string | null, isRTL: boolean): string => {
       return isRTL ? 'إطعام' : 'Food Distribution';
     case 'charity_market':
       return isRTL ? 'سوق خيري' : 'Charity Market';
+    case 'food_and_charity_market':
+      return isRTL ? 'إطعام وسوق خيري' : 'Food & Charity Market';
     case 'eid_carnival':
       return isRTL ? 'كرنفال العيد' : 'Eid Carnival';
     case 'other':
@@ -541,9 +543,20 @@ function appendCaravansSheet(wb: StyledWorkbook, opts: ExecutiveExportOptions) {
     sheet.setNumber(rowIdx, 7, c.volunteersCount, num);
     sheet.setNumber(rowIdx, 8, c.guestsCount, num);
     sheet.setNumber(rowIdx, 9, c.totalParticipants, num);
-    sheet.setNumber(rowIdx, 10, c.targetMeals ?? 0, num);
-    sheet.setNumber(rowIdx, 11, c.actualMeals ?? 0, num);
-    sheet.setNumber(rowIdx, 12, c.totalBags ?? 0, num);
+    if (c.type === 'food_distribution' || c.type === 'food_and_charity_market') {
+      if (c.targetMeals != null) sheet.setNumber(rowIdx, 10, c.targetMeals, num);
+      else sheet.setText(rowIdx, 10, '-', ctr);
+      if (c.actualMeals != null) sheet.setNumber(rowIdx, 11, c.actualMeals, num);
+      else sheet.setText(rowIdx, 11, '-', ctr);
+    } else {
+      sheet.setText(rowIdx, 10, '-', ctr);
+      sheet.setText(rowIdx, 11, '-', ctr);
+    }
+    if ((c.type === 'charity_market' || c.type === 'food_and_charity_market') && c.totalBags != null) {
+      sheet.setNumber(rowIdx, 12, c.totalBags, num);
+    } else {
+      sheet.setText(rowIdx, 12, '-', ctr);
+    }
     sheet.setText(rowIdx, 13, c.cancellationReason || '-', txt);
     rowIdx += 1;
   });
@@ -650,12 +663,11 @@ function appendVolunteersSheet(wb: StyledWorkbook, opts: ExecutiveExportOptions)
     ar('اللجنة', 'Committee'),
     ar('الدور', 'Role'),
     ar('الهاتف', 'Phone'),
-    ar('الحالة', 'Status'),
     ar('تاريخ الانضمام', 'Join Date'),
   ];
 
   const sheet = wb.addSheet(ar('المسؤولين والمشاريع', 'Volunteers & Levels'), {
-    colWidths: [18, 28, 18, 20, 20, 16, 13, 14],
+    colWidths: [18, 28, 18, 20, 20, 16, 14],
     freezeRow: 4,
     rtl: isRTL,
   });
@@ -713,7 +725,7 @@ function appendVolunteersSheet(wb: StyledWorkbook, opts: ExecutiveExportOptions)
   sheet.addBanner(
     rowIdx,
     headers.length,
-    ar('قائمة المسؤولين ومشاريع المسؤولين واللجان (بدون نقاط أو مشاركات)', 'Branch Leadership Directory by Level & Committee'),
+    ar('قائمة المسؤولين ومشاريع المسؤولين واللجان', 'Branch Leadership Directory by Level & Committee'),
     XlsxStyle.SectionHeader,
     24,
   );
@@ -746,8 +758,7 @@ function appendVolunteersSheet(wb: StyledWorkbook, opts: ExecutiveExportOptions)
     sheet.setText(rowIdx, 4, (isRTL ? v.committeeNameAr || v.committeeName : v.committeeName) || '-', txt);
     sheet.setText(rowIdx, 5, getRoleLabel(v.role, isRTL), ctr);
     sheet.setText(rowIdx, 6, v.phone || '-', ctr);
-    sheet.setText(rowIdx, 7, v.isActive ? ar('نشط', 'Active') : ar('مرفود', 'Dismissed'), v.isActive ? XlsxStyle.EmeraldStatusCenter : XlsxStyle.MutedTextCenter);
-    sheet.setText(rowIdx, 8, v.joinDate || '-', ctr);
+    sheet.setText(rowIdx, 7, v.joinDate || '-', ctr);
     rowIdx += 1;
   });
 }

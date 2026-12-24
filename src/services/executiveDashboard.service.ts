@@ -55,6 +55,10 @@ export interface ExecutiveCaravansKPIs {
   upcomingCaravans: number;
   unrecordedCaravans: number;
   cancelledCaravans: number;
+  foodCaravans: number;
+  charityMarketCaravans: number;
+  combinedCaravans: number;
+  otherCaravans: number;
   totalParticipants: number;
   totalVolunteers: number;
   totalGuests: number;
@@ -363,6 +367,10 @@ export function buildCaravansKPIs(items: ExecutiveCaravanItem[]): ExecutiveCarav
   let upcomingCaravans = 0;
   let unrecordedCaravans = 0;
   let cancelledCaravans = 0;
+  let foodCaravans = 0;
+  let charityMarketCaravans = 0;
+  let combinedCaravans = 0;
+  let otherCaravans = 0;
   let totalParticipants = 0;
   let totalVolunteers = 0;
   let totalGuests = 0;
@@ -377,6 +385,11 @@ export function buildCaravansKPIs(items: ExecutiveCaravanItem[]): ExecutiveCarav
     else cancelledCaravans++;
 
     if (c.lifecycle !== 'cancelled') {
+      if (c.type === 'food_distribution') foodCaravans++;
+      else if (c.type === 'charity_market') charityMarketCaravans++;
+      else if (c.type === 'food_and_charity_market') combinedCaravans++;
+      else if (c.type) otherCaravans++;
+
       totalParticipants += c.totalParticipants;
       totalVolunteers += c.volunteersCount;
       totalGuests += c.guestsCount;
@@ -392,6 +405,10 @@ export function buildCaravansKPIs(items: ExecutiveCaravanItem[]): ExecutiveCarav
     upcomingCaravans,
     unrecordedCaravans,
     cancelledCaravans,
+    foodCaravans,
+    charityMarketCaravans,
+    combinedCaravans,
+    otherCaravans,
     totalParticipants,
     totalVolunteers,
     totalGuests,
