@@ -196,7 +196,7 @@ export function AppSidebar() {
     { title: t('nav.dashboard'), url: '/dashboard', icon: Home },
     { title: t('nav.logActivity'), url: '/activity', icon: Activity },
     { title: t('nav.profile'), url: '/profile', icon: User },
-    { title: isRTL ? 'كورساتي' : 'My Courses', url: '/my-courses', icon: GraduationCap },
+    { title: isRTL ? 'تنظيم' : 'Organization', url: '/my-courses', icon: GraduationCap },
   ];
 
   // volunteerNavItems starts from base (course item already included)
@@ -249,7 +249,7 @@ export function AppSidebar() {
       ? [{ title: quranReportsTitle, url: '/admin/quran-reports', icon: BookOpen }]
       : []),
     { title: isRTL ? 'المدربين' : 'Trainers', url: '/trainers', icon: UserCheck },
-    { title: isRTL ? 'كورساتي' : 'My Courses', url: '/my-courses', icon: GraduationCap },
+    { title: isRTL ? 'تنظيم' : 'Organization', url: '/my-courses', icon: GraduationCap },
   ];
 
   // leaderNavItems starts from base (course item already included)
@@ -534,7 +534,7 @@ export function AppSidebar() {
   // Ensure organizers always see their management pages regardless of role (skipped for Technical Director)
   if (primaryRole !== 'executive') {
     if (!navItems.some(i => i.url === '/my-courses')) {
-      navItems = [...navItems, { title: isRTL ? 'كورساتي' : 'My Courses', url: '/my-courses', icon: GraduationCap }];
+      navItems = [...navItems, { title: isRTL ? 'تنظيم' : 'Organization', url: '/my-courses', icon: GraduationCap }];
     }
 
     if (isCircleOrganizer && !navItems.some(i => i.url === '/my-quran-circles')) {

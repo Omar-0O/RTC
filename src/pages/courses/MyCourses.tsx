@@ -820,7 +820,7 @@ export default function MyCourses() {
             <div className="min-w-0">
                 <h1 className="text-xl sm:text-2xl md:text-3xl font-bold tracking-tight flex items-center gap-2">
                     <GraduationCap className="h-6 w-6 sm:h-7 sm:w-7 shrink-0 text-primary" />
-                    <span className="truncate">{isRTL ? 'كورساتي' : 'My Courses'}</span>
+                    <span className="truncate">{isRTL ? 'تنظيم' : 'Organization'}</span>
                 </h1>
                 <p className="text-xs sm:text-sm text-muted-foreground mt-1">
                     {isRTL ? 'كورسات الفرع — كل المتطوعين يقدروا يتابعوا وينظموا' : 'Branch courses — all volunteers can organise and follow up'}

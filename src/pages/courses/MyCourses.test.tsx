@@ -198,7 +198,7 @@ describe('MyCourses responsive course cards, month filter, sorting, and lazy loa
       expect(screen.getByText('Full-Stack Web Development Bootcamp')).toBeInTheDocument();
     });
 
-    expect(screen.getByText('My Courses')).toBeInTheDocument();
+    expect(screen.getByText('Organization')).toBeInTheDocument();
     expect(screen.getAllByText('Sun').length).toBeGreaterThan(0);
 
     const searchInput = screen.getByPlaceholderText('Search by course, trainer, or room...');

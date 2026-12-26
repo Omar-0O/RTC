@@ -352,6 +352,7 @@ export default function CourseManagement() {
     const isGlobalAdmin = roles.some(r => ['admin', 'executive', 'branch_admin', 'supervisor'].includes(r));
     const isHeadOrLeader = roles.some(r => r.startsWith('head_') || r === 'committee_leader');
     const isRestricted = isHeadOrLeader && !isGlobalAdmin;
+    const isCommitteeLocked = isRestricted && Boolean(profile?.committee_id);
 
     // First: Filter by active/past status
     const statusFilteredCourses = useMemo(() => courses.filter(course => {
@@ -539,10 +540,14 @@ export default function CourseManagement() {
     }, [activeCourseIdsKey, roles, profile, committees]);
 
     useEffect(() => {
-        if (isRestricted && profile?.committee_id) {
-            setFormData(prev => ({ ...prev, committee_id: profile.committee_id }));
+        if (isCommitteeLocked && profile?.committee_id) {
+            setFormData(prev => (
+                prev.committee_id === profile.committee_id
+                    ? prev
+                    : { ...prev, committee_id: profile.committee_id }
+            ));
         }
-    }, [isRestricted, profile?.committee_id]);
+    }, [isCommitteeLocked, profile?.committee_id]);
 
     const fetchRooms = useCallback(async () => {
         try {
@@ -583,16 +588,20 @@ export default function CourseManagement() {
 
     const fetchCommittees = useCallback(async () => {
         try {
-            const { data, error } = await supabase
+            let query = supabase
                 .from('committees')
                 .select('id, name, name_ar, committee_type')
                 .order('name_ar');
+            if (activeBranch?.id) {
+                query = query.eq('branch_id', activeBranch.id);
+            }
+            const { data, error } = await query;
             if (error) throw error;
             setCommittees(data || []);
         } catch (error) {
             console.error('Error fetching committees:', error);
         }
-    }, []);
+    }, [activeBranch?.id]);
 
 
 
@@ -663,8 +672,8 @@ export default function CourseManagement() {
                 .select('id, name_en, name_ar, phone, image_url, committee_id, user_id')
                 .order('name_ar');
 
-            if (isRestricted && profile?.committee_id) {
-                query = query.eq('committee_id', profile.committee_id);
+            if (isCommitteeLocked && profile?.committee_id) {
+                query = query.or(`committee_id.eq.${profile.committee_id},committee_id.is.null`);
             }
 
             if (activeBranch?.id) {
@@ -677,7 +686,7 @@ export default function CourseManagement() {
         } catch (error) {
             console.error('Error fetching trainers:', error);
         }
-    }, [activeBranch?.id, isRestricted, profile?.committee_id]);
+    }, [activeBranch?.id, isCommitteeLocked, profile?.committee_id]);
 
     const fetchCourses = useCallback(async (hasCache = false) => {
         if (!hasCache) {
@@ -1948,7 +1957,17 @@ export default function CourseManagement() {
                             <FileSpreadsheet className="w-4 h-4 ltr:mr-2 rtl:ml-2" />
                             {isRTL ? 'تصدير الكل' : 'Export All'}
                         </Button>
-                        <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+                        <Dialog
+                            open={isCreateOpen}
+                            onOpenChange={(open) => {
+                                setIsCreateOpen(open);
+                                if (open) {
+                                    resetForm();
+                                } else {
+                                    setTrainerPopoverOpen(false);
+                                }
+                            }}
+                        >
                             <DialogTrigger asChild>
                                 <Button className="flex-1 sm:flex-none">
                                     <Plus className="w-4 h-4 ltr:mr-2 rtl:ml-2" />
@@ -1997,7 +2016,8 @@ export default function CourseManagement() {
                                             <Select
                                                 value={formData.committee_id || ''}
                                                 onValueChange={val => setFormData({ ...formData, committee_id: val })}
-                                                disabled={isRestricted}
+                                                disabled={isCommitteeLocked}
+                                                dir={isRTL ? 'rtl' : 'ltr'}
                                             >
                                                 <SelectTrigger className="h-12">
                                                     <SelectValue placeholder={isRTL ? 'اختر اللجنة' : 'Select Committee'} />
@@ -2045,7 +2065,7 @@ export default function CourseManagement() {
 
                                                         <Popover open={trainerPopoverOpen} onOpenChange={setTrainerPopoverOpen}>
                                                             <PopoverTrigger asChild>
-                                                                <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 text-muted-foreground hover:text-foreground ml-auto" disabled={!formData.committee_id}>
+                                                                <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 text-muted-foreground hover:text-foreground ml-auto">
                                                                     <Plus className="w-3.5 h-3.5" />
                                                                     {isRTL ? 'إضافة مدرب' : 'Add'}
                                                                 </Button>
@@ -2058,10 +2078,11 @@ export default function CourseManagement() {
                                                                         <CommandGroup>
                                                                             {trainers
                                                                                 .filter(t => !courseTrainers.some(ct => ct.trainer_id === t.id))
-                                                                                .filter(t => !formData.committee_id || t.committee_id === formData.committee_id)
+                                                                                .filter(t => !formData.committee_id || t.committee_id === formData.committee_id || !t.committee_id)
                                                                                 .map(trainer => (
                                                                                     <CommandItem
                                                                                         key={trainer.id}
+                                                                                        value={`${trainer.name_ar} ${trainer.name_en} ${trainer.phone || ''} ${trainer.id}`}
                                                                                         onSelect={() => handleAddCourseTrainer(trainer)}
                                                                                         className="flex items-center gap-2 cursor-pointer"
                                                                                     >
@@ -2658,7 +2679,8 @@ export default function CourseManagement() {
                             <Select
                                 value={formData.committee_id || ''}
                                 onValueChange={val => setFormData({ ...formData, committee_id: val })}
-                                disabled={isRestricted}
+                                disabled={isCommitteeLocked}
+                                dir={isRTL ? 'rtl' : 'ltr'}
                             >
                                 <SelectTrigger className="h-12">
                                     <SelectValue placeholder={isRTL ? 'اختر اللجنة' : 'Select Committee'} />
@@ -2707,7 +2729,7 @@ export default function CourseManagement() {
 
                                         <Popover open={trainerPopoverOpen} onOpenChange={setTrainerPopoverOpen}>
                                             <PopoverTrigger asChild>
-                                                <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 text-muted-foreground hover:text-foreground ml-auto" disabled={!formData.committee_id}>
+                                                <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 text-muted-foreground hover:text-foreground ml-auto">
                                                     <Plus className="w-3.5 h-3.5" />
                                                     {isRTL ? 'إضافة مدرب' : 'Add'}
                                                 </Button>
@@ -2720,10 +2742,11 @@ export default function CourseManagement() {
                                                         <CommandGroup>
                                                             {trainers
                                                                 .filter(t => !courseTrainers.some(ct => ct.trainer_id === t.id))
-                                                                .filter(t => !formData.committee_id || t.committee_id === formData.committee_id)
+                                                                .filter(t => !formData.committee_id || t.committee_id === formData.committee_id || !t.committee_id)
                                                                 .map(trainer => (
                                                                     <CommandItem
                                                                         key={trainer.id}
+                                                                        value={`${trainer.name_ar} ${trainer.name_en} ${trainer.phone || ''} ${trainer.id}`}
                                                                         onSelect={() => handleAddCourseTrainer(trainer)}
                                                                         className="flex items-center gap-2 cursor-pointer"
                                                                     >
