@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -11,7 +11,6 @@ import {
   FileSpreadsheet,
   GraduationCap,
   Loader2,
-  RefreshCw,
   Search,
   TrendingUp,
   Users,
@@ -21,7 +20,8 @@ import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBranch } from '@/contexts/BranchContext';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { BranchFilterSelect } from '@/components/common/BranchFilterSelect';
+import { useExecutivePeriod } from '@/hooks/useExecutivePeriod';
+import { ExecutiveFilterBar } from '@/components/executive/ExecutiveFilterBar';
 import { ExecutiveTrendsSection } from '@/components/executive/ExecutiveTrendsSection';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -47,7 +47,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   buildExecutiveDashboardData,
   fetchExecutiveRawDataset,
-  type ExecutivePeriodFilter,
   type ExecutiveRawDataset,
 } from '@/services/executiveDashboard.service';
 import type { CourseCompletionStatus } from '@/services/courseReports.service';
@@ -86,17 +85,34 @@ export default function ExecutiveDashboard() {
 
   const [dataset, setDataset] = useState<ExecutiveRawDataset | null>(null);
   const [loading, setLoading] = useState(true);
-  const [period, setPeriod] = useState<ExecutivePeriodFilter>('this_year');
-  const [customMonth, setCustomMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const { period, setPeriod, customMonth, setCustomMonth } = useExecutivePeriod();
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('branches');
+  const tabsSectionRef = useRef<HTMLDivElement | null>(null);
 
   // Tab-local search & filters
   const [courseSearch, setCourseSearch] = useState('');
   const [courseStatusFilter, setCourseStatusFilter] = useState<'all' | 'completed' | 'incomplete' | CourseCompletionStatus>('all');
   const [quranSearch, setQuranSearch] = useState('');
+  const [quranHealthFilter, setQuranHealthFilter] = useState<'all' | 'no_sessions'>('all');
   const [caravanLifecycleFilter, setCaravanLifecycleFilter] = useState<CaravanLifecycleFilter>('all');
   const [volunteerLevelFilter, setVolunteerLevelFilter] = useState<VolunteerLevelFilter>('all');
   const [volunteerSearch, setVolunteerSearch] = useState('');
+
+  const jumpToTab = useCallback((tab: WorkspaceTab) => {
+    setActiveTab(tab);
+    requestAnimationFrame(() => {
+      const el = tabsSectionRef.current;
+      if (!el) return;
+      const prefersReducedMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollIntoView({
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+        block: 'start',
+      });
+    });
+  }, []);
 
   const loadData = useCallback(async () => {
     if (branches.length === 0) return;
@@ -188,8 +204,9 @@ export default function ExecutiveDashboard() {
   const filteredQuran = useMemo(() => {
     if (!data) return [];
     const q = quranSearch.trim().toLowerCase();
-    if (!q) return data.quranCircles;
     return data.quranCircles.filter((c) => {
+      if (quranHealthFilter === 'no_sessions' && c.healthStatus !== 'no_sessions') return false;
+      if (!q) return true;
       const bName = c.branchId ? (branchNameMap.get(c.branchId) ?? '') : '';
       return (
         c.name.toLowerCase().includes(q) ||
@@ -197,7 +214,7 @@ export default function ExecutiveDashboard() {
         bName.toLowerCase().includes(q)
       );
     });
-  }, [data, quranSearch, branchNameMap]);
+  }, [data, quranSearch, quranHealthFilter, branchNameMap]);
 
   const filteredCaravans = useMemo(() => {
     if (!data) return [];
@@ -223,10 +240,32 @@ export default function ExecutiveDashboard() {
     });
   }, [data, volunteerLevelFilter, volunteerSearch]);
 
-  const unrecordedByBranch = useMemo(() => {
-    if (!data) return [];
-    return data.branchSummaries.filter((b) => b.caravans.unrecordedCaravans > 0);
+  const attentionSummary = useMemo(() => {
+    if (!data) {
+      return { unrecordedCaravans: 0, stoppedCourses: 0, quranNoSessions: 0, hasAny: false };
+    }
+    const unrecordedCaravans = data.caravansKpis.unrecordedCaravans;
+    const stoppedCourses = data.coursesKpis.stoppedCourses;
+    const quranNoSessions = data.quranCircles.filter((c) => c.healthStatus === 'no_sessions').length;
+    return {
+      unrecordedCaravans,
+      stoppedCourses,
+      quranNoSessions,
+      hasAny: unrecordedCaravans > 0 || stoppedCourses > 0 || quranNoSessions > 0,
+    };
   }, [data]);
+
+  const getAttendanceToneClass = (rate: number) => {
+    if (rate >= 75) return 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300';
+    if (rate >= 50) return 'bg-amber-500/12 text-amber-800 dark:text-amber-300';
+    return 'bg-rose-500/12 text-rose-700 dark:text-rose-300';
+  };
+
+  const getCancellationToneClass = (rate: number) => {
+    if (rate <= 10) return 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300';
+    if (rate <= 25) return 'bg-amber-500/12 text-amber-800 dark:text-amber-300';
+    return 'bg-rose-500/12 text-rose-700 dark:text-rose-300';
+  };
 
   const renderCourseStatusBadge = (status: CourseCompletionStatus) => {
     if (status === 'completed') {
@@ -374,64 +413,19 @@ export default function ExecutiveDashboard() {
         </div>
       </div>
 
-      {/* Responsive Filter Bar */}
-      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 rounded-2xl border border-border/60 bg-muted/20 p-3 sm:px-4">
-        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 w-full sm:w-auto">
-          <BranchFilterSelect className="w-full sm:w-[190px] bg-background min-h-11 sm:min-h-10" />
-
-          <Select
-            value={period}
-            onValueChange={(v) => setPeriod(v as ExecutivePeriodFilter)}
-            dir={isRTL ? 'rtl' : 'ltr'}
-          >
-            <SelectTrigger className="w-full sm:w-[165px] bg-background min-h-11 sm:min-h-10 rounded-xl">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="this_month">{ar('هذا الشهر', 'This Month')}</SelectItem>
-              <SelectItem value="custom_month">{ar('شهر مخصص', 'Custom Month')}</SelectItem>
-              <SelectItem value="last_3_months">{ar('آخر 3 شهور', 'Last 3 Months')}</SelectItem>
-              <SelectItem value="this_year">{ar('السنة الحالية', 'This Year')}</SelectItem>
-              <SelectItem value="all_time">{ar('كل الوقت', 'All Time')}</SelectItem>
-            </SelectContent>
-          </Select>
-
-          {period === 'custom_month' && (
-            <Input
-              type="month"
-              value={customMonth}
-              onChange={(e) => setCustomMonth(e.target.value)}
-              className="w-full sm:w-[160px] bg-background min-h-11 sm:min-h-10 rounded-xl"
-            />
-          )}
-
-          {activeBranch && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setActiveBranch(null)}
-              className="min-h-10 sm:h-9 gap-1.5 text-xs text-muted-foreground hover:text-foreground justify-start sm:justify-center"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-              {ar('عرض كل الفروع', 'Show all branches')}
-            </Button>
-          )}
-        </div>
-
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => void loadData()}
-          disabled={loading}
-          className="min-h-10 sm:min-h-9 gap-1.5 text-xs text-muted-foreground hover:text-foreground self-end sm:self-auto"
-          aria-label={ar('تحديث البيانات', 'Refresh data')}
-        >
-          <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
-          <span>{ar('تحديث', 'Refresh')}</span>
-        </Button>
-      </div>
+      {/* 1-Tap Branch Pills + Synced Period Bar */}
+      <ExecutiveFilterBar
+        branches={branches}
+        activeBranch={activeBranch}
+        onSelectBranch={setActiveBranch}
+        period={period}
+        onChangePeriod={setPeriod}
+        customMonth={customMonth}
+        onChangeCustomMonth={setCustomMonth}
+        onRefresh={() => void loadData()}
+        loading={loading}
+        isRTL={isRTL}
+      />
 
       {loading || !data || !exportOpts ? (
         <div className="flex items-center justify-center py-24">
@@ -439,38 +433,75 @@ export default function ExecutiveDashboard() {
         </div>
       ) : (
         <>
-          {/* Subtle Notice Strip when Overdue Unrecorded Caravans Exist */}
-          {unrecordedByBranch.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/[0.06] px-4 py-3 text-sm">
-              <div className="flex flex-wrap items-center gap-2.5 text-amber-900 dark:text-amber-200">
+          {/* Smart "Needs Attention" Strip */}
+          {attentionSummary.hasAny && (
+            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/[0.06] px-3.5 py-3 text-xs sm:text-sm">
+              <div className="flex items-center gap-2 text-amber-900 dark:text-amber-200 font-medium shrink-0">
                 <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
-                <span className="font-medium text-xs sm:text-sm">
-                  {ar('قوافل فات موعدها ولم تُسجَّل بعد:', 'Overdue unrecorded caravans:')}
-                </span>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {unrecordedByBranch.map((b) => (
-                    <Badge
-                      key={b.branchId}
-                      variant="outline"
-                      className="bg-background/80 border-amber-500/35 text-amber-900 dark:text-amber-200 text-xs"
-                    >
-                      {isRTL ? b.branchNameAr : b.branchName}: {b.caravans.unrecordedCaravans}
-                    </Badge>
-                  ))}
-                </div>
+                <span>{ar('يحتاج متابعة:', 'Needs attention:')}</span>
               </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setCaravanLifecycleFilter('unrecorded');
-                  setActiveTab('caravans');
-                }}
-                className="h-8 text-xs text-amber-900 dark:text-amber-200 hover:bg-amber-500/15"
-              >
-                {ar('عرض القوافل', 'View Caravans')}
-              </Button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {attentionSummary.unrecordedCaravans > 0 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setCaravanLifecycleFilter('unrecorded');
+                      jumpToTab('caravans');
+                    }}
+                    className="h-8 rounded-xl bg-background/85 border-amber-500/35 text-amber-900 dark:text-amber-200 hover:bg-amber-500/15 text-xs gap-1.5"
+                  >
+                    <Bus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      {ar(
+                        `${attentionSummary.unrecordedCaravans} قافلة لم تُسجّل`,
+                        `${attentionSummary.unrecordedCaravans} unrecorded caravans`,
+                      )}
+                    </span>
+                  </Button>
+                )}
+                {attentionSummary.stoppedCourses > 0 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setCourseStatusFilter('stopped');
+                      jumpToTab('courses');
+                    }}
+                    className="h-8 rounded-xl bg-background/85 border-rose-500/35 text-rose-800 dark:text-rose-200 hover:bg-rose-500/10 text-xs gap-1.5"
+                  >
+                    <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      {ar(
+                        `${attentionSummary.stoppedCourses} كورس متوقف`,
+                        `${attentionSummary.stoppedCourses} stopped courses`,
+                      )}
+                    </span>
+                  </Button>
+                )}
+                {attentionSummary.quranNoSessions > 0 && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setQuranHealthFilter('no_sessions');
+                      jumpToTab('quran');
+                    }}
+                    className="h-8 rounded-xl bg-background/85 border-amber-500/35 text-amber-900 dark:text-amber-200 hover:bg-amber-500/15 text-xs gap-1.5"
+                  >
+                    <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      {ar(
+                        `${attentionSummary.quranNoSessions} حلقة قرآن بدون جلسات`,
+                        `${attentionSummary.quranNoSessions} Quran circles with no sessions`,
+                      )}
+                    </span>
+                  </Button>
+                )}
+              </div>
             </div>
           )}
 
@@ -479,8 +510,8 @@ export default function ExecutiveDashboard() {
             <Card
               role="button"
               tabIndex={0}
-              onClick={() => setActiveTab('courses')}
-              onKeyDown={(e) => e.key === 'Enter' && setActiveTab('courses')}
+              onClick={() => jumpToTab('courses')}
+              onKeyDown={(e) => e.key === 'Enter' && jumpToTab('courses')}
               className={cn(
                 'border-border/60 shadow-none transition-all cursor-pointer hover:border-blue-500/40 hover:bg-muted/15 rounded-2xl',
                 activeTab === 'courses' && 'border-blue-500/50 bg-blue-500/[0.03]',
@@ -508,8 +539,8 @@ export default function ExecutiveDashboard() {
             <Card
               role="button"
               tabIndex={0}
-              onClick={() => setActiveTab('quran')}
-              onKeyDown={(e) => e.key === 'Enter' && setActiveTab('quran')}
+              onClick={() => jumpToTab('quran')}
+              onKeyDown={(e) => e.key === 'Enter' && jumpToTab('quran')}
               className={cn(
                 'border-border/60 shadow-none transition-all cursor-pointer hover:border-emerald-500/40 hover:bg-muted/15 rounded-2xl',
                 activeTab === 'quran' && 'border-emerald-500/50 bg-emerald-500/[0.03]',
@@ -537,8 +568,8 @@ export default function ExecutiveDashboard() {
             <Card
               role="button"
               tabIndex={0}
-              onClick={() => setActiveTab('caravans')}
-              onKeyDown={(e) => e.key === 'Enter' && setActiveTab('caravans')}
+              onClick={() => jumpToTab('caravans')}
+              onKeyDown={(e) => e.key === 'Enter' && jumpToTab('caravans')}
               className={cn(
                 'border-border/60 shadow-none transition-all cursor-pointer hover:border-amber-500/40 hover:bg-muted/15 rounded-2xl',
                 activeTab === 'caravans' && 'border-amber-500/50 bg-amber-500/[0.03]',
@@ -563,8 +594,8 @@ export default function ExecutiveDashboard() {
             <Card
               role="button"
               tabIndex={0}
-              onClick={() => setActiveTab('events')}
-              onKeyDown={(e) => e.key === 'Enter' && setActiveTab('events')}
+              onClick={() => jumpToTab('events')}
+              onKeyDown={(e) => e.key === 'Enter' && jumpToTab('events')}
               className={cn(
                 'border-border/60 shadow-none transition-all cursor-pointer hover:border-purple-500/40 hover:bg-muted/15 rounded-2xl',
                 activeTab === 'events' && 'border-purple-500/50 bg-purple-500/[0.03]',
@@ -592,8 +623,8 @@ export default function ExecutiveDashboard() {
             <Card
               role="button"
               tabIndex={0}
-              onClick={() => setActiveTab('volunteers')}
-              onKeyDown={(e) => e.key === 'Enter' && setActiveTab('volunteers')}
+              onClick={() => jumpToTab('volunteers')}
+              onKeyDown={(e) => e.key === 'Enter' && jumpToTab('volunteers')}
               className={cn(
                 'col-span-2 lg:col-span-1 border-border/60 shadow-none transition-all cursor-pointer hover:border-indigo-500/40 hover:bg-muted/15 rounded-2xl',
                 activeTab === 'volunteers' && 'border-indigo-500/50 bg-indigo-500/[0.03]',
@@ -620,6 +651,7 @@ export default function ExecutiveDashboard() {
           </div>
 
           {/* Single-Row Horizontally Scrollable Navigation Tabs */}
+          <div ref={tabsSectionRef} className="scroll-mt-4">
           <Tabs
             value={activeTab}
             onValueChange={(v) => setActiveTab(v as WorkspaceTab)}
@@ -720,7 +752,7 @@ export default function ExecutiveDashboard() {
 
                       <CardContent className="space-y-3 pt-0">
                         {/* Courses Row */}
-                        <div className="rounded-xl bg-muted/25 px-3.5 py-2.5 space-y-1">
+                        <div className="rounded-xl bg-muted/25 px-3.5 py-2.5 space-y-1.5">
                           <div className="flex items-center justify-between text-sm">
                             <span className="font-medium flex items-center gap-1.5">
                               <GraduationCap className="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
@@ -728,16 +760,38 @@ export default function ExecutiveDashboard() {
                             </span>
                             <span className="font-bold tabular-nums">{bs.courses.totalCourses}</span>
                           </div>
-                          <p className="text-xs text-muted-foreground">
-                            {ar(
-                              `كمّل ${bs.courses.completedCourses} • مكمّلش ${bs.courses.incompleteCourses} • ${bs.courses.totalRegistered} مستفيد • حضور ${bs.courses.beneficiaryAttendanceRate}% • إلغاء ${bs.courses.lectureCancellationRate}%`,
-                              `${bs.courses.completedCourses} done • ${bs.courses.incompleteCourses} inc • ${bs.courses.totalRegistered} ben • ${bs.courses.beneficiaryAttendanceRate}% att`,
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                            <span>
+                              {ar(
+                                `كمّل ${bs.courses.completedCourses} • مكمّلش ${bs.courses.incompleteCourses} • ${bs.courses.totalRegistered} مستفيد`,
+                                `${bs.courses.completedCourses} done • ${bs.courses.incompleteCourses} inc • ${bs.courses.totalRegistered} ben`,
+                              )}
+                            </span>
+                            {bs.courses.totalCourses > 0 && (
+                              <>
+                                <span
+                                  className={cn(
+                                    'rounded-md px-1.5 py-0.5 text-[11px] font-medium tabular-nums',
+                                    getAttendanceToneClass(bs.courses.beneficiaryAttendanceRate),
+                                  )}
+                                >
+                                  {ar(`حضور ${bs.courses.beneficiaryAttendanceRate}%`, `Att ${bs.courses.beneficiaryAttendanceRate}%`)}
+                                </span>
+                                <span
+                                  className={cn(
+                                    'rounded-md px-1.5 py-0.5 text-[11px] font-medium tabular-nums',
+                                    getCancellationToneClass(bs.courses.lectureCancellationRate),
+                                  )}
+                                >
+                                  {ar(`إلغاء ${bs.courses.lectureCancellationRate}%`, `Canc ${bs.courses.lectureCancellationRate}%`)}
+                                </span>
+                              </>
                             )}
-                          </p>
+                          </div>
                         </div>
 
                         {/* Quran Row */}
-                        <div className="rounded-xl bg-muted/25 px-3.5 py-2.5 space-y-1">
+                        <div className="rounded-xl bg-muted/25 px-3.5 py-2.5 space-y-1.5">
                           <div className="flex items-center justify-between text-sm">
                             <span className="font-medium flex items-center gap-1.5">
                               <BookOpen className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
@@ -745,12 +799,24 @@ export default function ExecutiveDashboard() {
                             </span>
                             <span className="font-bold tabular-nums">{bs.quran.totalCircles}</span>
                           </div>
-                          <p className="text-xs text-muted-foreground">
-                            {ar(
-                              `${bs.quran.totalEnrolled} مستفيد • ${bs.quran.totalSessions} جلسة • حضور ${bs.quran.overallAttendanceRate}%`,
-                              `${bs.quran.totalEnrolled} enrolled • ${bs.quran.totalSessions} sessions • ${bs.quran.overallAttendanceRate}% att`,
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                            <span>
+                              {ar(
+                                `${bs.quran.totalEnrolled} مستفيد • ${bs.quran.totalSessions} جلسة`,
+                                `${bs.quran.totalEnrolled} enrolled • ${bs.quran.totalSessions} sessions`,
+                              )}
+                            </span>
+                            {bs.quran.totalCircles > 0 && (
+                              <span
+                                className={cn(
+                                  'rounded-md px-1.5 py-0.5 text-[11px] font-medium tabular-nums',
+                                  getAttendanceToneClass(bs.quran.overallAttendanceRate),
+                                )}
+                              >
+                                {ar(`حضور ${bs.quran.overallAttendanceRate}%`, `Att ${bs.quran.overallAttendanceRate}%`)}
+                              </span>
                             )}
-                          </p>
+                          </div>
                         </div>
 
                         {/* Caravans Row */}
@@ -1045,6 +1111,18 @@ export default function ExecutiveDashboard() {
                         className="ltr:pl-9 rtl:pr-9 rounded-xl"
                       />
                     </div>
+                    {quranHealthFilter === 'no_sessions' && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setQuranHealthFilter('all')}
+                        className="gap-1.5 rounded-xl border-amber-500/35 bg-amber-500/10 text-amber-900 dark:text-amber-200 text-xs self-start sm:self-auto"
+                      >
+                        <span>{ar('بدون جلسات فقط', 'No sessions only')}</span>
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Button>
+                    )}
                     <div className="flex flex-wrap items-center gap-2">
                       <Button
                         type="button"
@@ -1739,6 +1817,7 @@ export default function ExecutiveDashboard() {
               </Card>
             </TabsContent>
           </Tabs>
+          </div>
         </>
       )}
     </div>

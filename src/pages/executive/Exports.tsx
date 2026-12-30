@@ -12,29 +12,19 @@ import {
   FileSpreadsheet,
   GraduationCap,
   Loader2,
-  RefreshCw,
   Users,
-  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useBranch } from '@/contexts/BranchContext';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { BranchFilterSelect } from '@/components/common/BranchFilterSelect';
+import { useExecutivePeriod } from '@/hooks/useExecutivePeriod';
+import { ExecutiveFilterBar } from '@/components/executive/ExecutiveFilterBar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import {
   buildExecutiveDashboardData,
   fetchExecutiveRawDataset,
-  type ExecutivePeriodFilter,
   type ExecutiveRawDataset,
 } from '@/services/executiveDashboard.service';
 import {
@@ -46,7 +36,6 @@ import {
   exportExecutiveQuranSheet,
   exportExecutiveVolunteersSheet,
 } from '@/utils/executiveExport';
-import { cn } from '@/lib/utils';
 
 export default function ExecutiveExports() {
   const { isRTL } = useLanguage();
@@ -55,8 +44,7 @@ export default function ExecutiveExports() {
 
   const [dataset, setDataset] = useState<ExecutiveRawDataset | null>(null);
   const [loading, setLoading] = useState(true);
-  const [period, setPeriod] = useState<ExecutivePeriodFilter>('this_year');
-  const [customMonth, setCustomMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const { period, setPeriod, customMonth, setCustomMonth } = useExecutivePeriod();
 
   const loadData = useCallback(async () => {
     if (branches.length === 0) return;
@@ -140,60 +128,19 @@ export default function ExecutiveExports() {
         </Button>
       </div>
 
-      {/* Responsive Filter Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 rounded-2xl border border-border/60 bg-muted/20 p-3 sm:px-4">
-        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 w-full sm:w-auto">
-          <BranchFilterSelect className="w-full sm:w-[190px] bg-background min-h-11 sm:min-h-10" />
-
-          <Select value={period} onValueChange={(v) => setPeriod(v as ExecutivePeriodFilter)} dir={isRTL ? 'rtl' : 'ltr'}>
-            <SelectTrigger className="w-full sm:w-[165px] bg-background min-h-11 sm:min-h-10 rounded-xl">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="this_month">{ar('هذا الشهر', 'This Month')}</SelectItem>
-              <SelectItem value="custom_month">{ar('شهر مخصص', 'Custom Month')}</SelectItem>
-              <SelectItem value="last_3_months">{ar('آخر 3 شهور', 'Last 3 Months')}</SelectItem>
-              <SelectItem value="this_year">{ar('السنة الحالية', 'This Year')}</SelectItem>
-              <SelectItem value="all_time">{ar('كل الوقت', 'All Time')}</SelectItem>
-            </SelectContent>
-          </Select>
-
-          {period === 'custom_month' && (
-            <Input
-              type="month"
-              value={customMonth}
-              onChange={(e) => setCustomMonth(e.target.value)}
-              className="w-full sm:w-[160px] bg-background min-h-11 sm:min-h-10 rounded-xl"
-            />
-          )}
-
-          {activeBranch && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setActiveBranch(null)}
-              className="min-h-10 sm:h-9 gap-1.5 text-xs text-muted-foreground hover:text-foreground justify-start sm:justify-center"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-              {ar('عرض كل الفروع', 'Show all branches')}
-            </Button>
-          )}
-        </div>
-
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => void loadData()}
-          disabled={loading}
-          className="min-h-10 sm:min-h-9 gap-1.5 text-xs text-muted-foreground hover:text-foreground self-end sm:self-auto"
-          aria-label={ar('تحديث البيانات', 'Refresh data')}
-        >
-          <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
-          <span>{ar('تحديث', 'Refresh')}</span>
-        </Button>
-      </div>
+      {/* 1-Tap Branch Pills + Synced Period Bar */}
+      <ExecutiveFilterBar
+        branches={branches}
+        activeBranch={activeBranch}
+        onSelectBranch={setActiveBranch}
+        period={period}
+        onChangePeriod={setPeriod}
+        customMonth={customMonth}
+        onChangeCustomMonth={setCustomMonth}
+        onRefresh={() => void loadData()}
+        loading={loading}
+        isRTL={isRTL}
+      />
 
       {loading || !data || !exportOpts ? (
         <div className="flex items-center justify-center py-24">

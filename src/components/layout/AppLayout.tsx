@@ -49,7 +49,9 @@ export function AppLayout() {
                 {user?.role === 'volunteer' && 'Volunteer Platform'}
               </p>
             </div>
-            <BranchFilterSelect className="w-[136px] sm:w-[180px] shrink-0" />
+            {!location.pathname.startsWith('/executive') && (
+              <BranchFilterSelect className="w-[136px] sm:w-[180px] shrink-0" />
+            )}
           </header>
           <main className="flex-1 overflow-auto p-3 sm:p-4 lg:p-6">
             <UnrecordedCaravansBanner />
